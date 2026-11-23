@@ -8,3 +8,5 @@ Thumbs.db
 *.keystore
 *.jks
 keystore-base64.txt
+brag-output/
+landing/

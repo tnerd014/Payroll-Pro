@@ -1238,6 +1238,8 @@ export async function fetchCompaniesFromSupabase(): Promise<{
       securityAnswer: c.security_answer || '',
       createdAt: c.created_at,
       lastActiveAt: c.updated_at,
+      deletedAt: c.deleted_at || null,
+      deletedBy: c.deleted_by || '',
     }));
 
     return { success: true, companies: formatted };
@@ -1284,7 +1286,76 @@ export async function syncCompanyToSupabase(company: CompanyAccount): Promise<{
 }
 
 /**
- * Deletes a company record from Supabase
+ * Soft-deletes a company record in Supabase (moves to Trash; preserves all child records)
+ */
+export async function softDeleteCompanyInSupabase(
+  companyId: string,
+  deletedBy?: string
+): Promise<{
+  success: boolean;
+  error?: string;
+}> {
+  const client = getSupabaseClient();
+  if (!client) return { success: false, error: 'Cloud database not connected.' };
+
+  try {
+    const now = new Date().toISOString();
+    const { error } = await client
+      .from('companies')
+      .update({
+        deleted_at: now,
+        deleted_by: deletedBy || '',
+        updated_at: now,
+      })
+      .eq('id', companyId);
+
+    if (error) throw error;
+    broadcastCompanyUpdate();
+    return { success: true };
+  } catch (err: any) {
+    console.error('Failed to soft-delete company in Supabase:', err);
+    const msg = String(err?.message || '');
+    if (msg.includes('deleted_at') || err?.code === '42703' || err?.code === 'PGRST204') {
+      return {
+        success: false,
+        error: 'Cloud schema needs update (run SQL schema in Cloud Sync to add Trash support).',
+      };
+    }
+    return { success: false, error: err?.message || 'Move to Trash failed' };
+  }
+}
+
+/**
+ * Restores a soft-deleted company record in Supabase
+ */
+export async function restoreCompanyInSupabase(companyId: string): Promise<{
+  success: boolean;
+  error?: string;
+}> {
+  const client = getSupabaseClient();
+  if (!client) return { success: false, error: 'Cloud database not connected.' };
+
+  try {
+    const { error } = await client
+      .from('companies')
+      .update({
+        deleted_at: null,
+        deleted_by: '',
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', companyId);
+
+    if (error) throw error;
+    broadcastCompanyUpdate();
+    return { success: true };
+  } catch (err: any) {
+    console.error('Failed to restore company in Supabase:', err);
+    return { success: false, error: err?.message || 'Restore failed' };
+  }
+}
+
+/**
+ * Permanently deletes a company record from Supabase (cascades all child records)
  */
 export async function deleteCompanyFromSupabase(companyId: string): Promise<{
   success: boolean;

@@ -1,19 +1,18 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { 
+import {
   ArrowLeft,
-  Printer, 
-  Check, 
-  Lock, 
+  Printer,
+  Check,
+  Lock,
   ZoomIn,
-  Minimize2,
-  X
+  Minimize2
 } from 'lucide-react';
-import { 
-  CalculatedPayrollItem, 
-  CompanyProfile, 
+import {
+  CalculatedPayrollItem,
+  CompanyProfile,
   PayslipDesignConfig,
-  DEFAULT_PAYSLIP_DESIGN 
+  DEFAULT_PAYSLIP_DESIGN
 } from '../../types';
 import { formatNaira } from '../../engine/payePensionEngine';
 import { CustomizablePayslipView } from '../payslip/CustomizablePayslipView';
@@ -146,7 +145,7 @@ export const MobilePayslipPreviewSheet: React.FC<MobilePayslipPreviewSheetProps>
 
   return createPortal(
     <div className="app-shell-bg fixed inset-0 z-50 flex flex-col bg-[#f4f4f5] dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 overflow-hidden print-modal-root select-none animate-in fade-in duration-150">
-      
+
       {/* ── 1. Top Full-Page Header Bar with Back Button (Full Screen Room) ── */}
       <header className="no-print app-header shrink-0 h-14 bg-white/95 dark:bg-[#121215]/95 backdrop-blur-md border-b border-zinc-200/90 dark:border-zinc-800/90 px-3 flex items-center justify-between z-10 shadow-xs">
         <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -197,19 +196,10 @@ export const MobilePayslipPreviewSheet: React.FC<MobilePayslipPreviewSheetProps>
             </>
           )}
         </button>
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="app-header-icon p-1.5 rounded-xl border border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer shrink-0 ml-1.5"
-          title="Close"
-        >
-          <X className="w-4 h-4" />
-        </button>
       </header>
 
       {/* ── 2. Interactive Mobile Workspace with Hand Gesture Zoom (Pinch / Pan / Double-Tap) ── */}
-      <main 
+      <main
         className="no-print app-shell-bg flex-1 min-h-0 w-full overflow-y-auto overscroll-y-contain p-2 sm:p-4 pb-24 flex flex-col items-center justify-start bg-zinc-100/90 dark:bg-[#0c0c0e]"
         style={{ WebkitOverflowScrolling: 'touch' }}
       >

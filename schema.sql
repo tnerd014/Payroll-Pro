@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS public.companies (
     email_settings JSONB DEFAULT '{}'::jsonb,
     emailed_payslips JSONB DEFAULT '{}'::jsonb,
     whatsapp_settings JSONB DEFAULT '{}'::jsonb,
+    deleted_at TIMESTAMPTZ DEFAULT NULL,
+    deleted_by TEXT DEFAULT '',
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -268,6 +270,8 @@ ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS security_answer TEXT DEFAU
 ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS email_settings JSONB DEFAULT '{}'::jsonb;
 ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS emailed_payslips JSONB DEFAULT '{}'::jsonb;
 ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS whatsapp_settings JSONB DEFAULT '{}'::jsonb;
+ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ DEFAULT NULL;
+ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS deleted_by TEXT DEFAULT '';
 ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
 
 -- Employees columns
@@ -431,6 +435,7 @@ END $$;
 -- ==============================================================================
 -- 4. PERFORMANCE INDEXES
 -- ==============================================================================
+CREATE INDEX IF NOT EXISTS idx_companies_deleted_at ON public.companies(deleted_at);
 CREATE INDEX IF NOT EXISTS idx_employees_company ON public.employees(company_id);
 CREATE INDEX IF NOT EXISTS idx_employees_status ON public.employees(company_id, status);
 CREATE INDEX IF NOT EXISTS idx_employees_code ON public.employees(company_id, code);

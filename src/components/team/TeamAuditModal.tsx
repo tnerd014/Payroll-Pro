@@ -1,19 +1,16 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  ShieldCheck, 
-  History, 
-  X, 
-  Search, 
-  RefreshCw, 
+import {
+  History,
+  X,
+  Search,
+  RefreshCw,
   Download,
   Building2,
   Calendar,
   User,
   Filter,
-  CheckCircle2,
-  AlertTriangle,
   Lock,
-  Layers
+  ArrowLeft,
 } from 'lucide-react';
 import { TeamMember, AuditLogEntry } from '../../types';
 import { fetchAuditLogs, getLocalAuditLogs, getSupabaseClient } from '../../services/supabaseClient';
@@ -28,13 +25,15 @@ interface TeamAuditModalProps {
 export const TeamAuditModal: React.FC<TeamAuditModalProps> = ({
   isOpen,
   onClose,
-  currentUser,
 }) => {
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const [selectedCompanyFilter, setSelectedCompanyFilter] = useState<string>('ALL');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('ALL');
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 20;
 
   // Load registered company names for filter dropdown
   const companies = useMemo(() => {
@@ -44,12 +43,10 @@ export const TeamAuditModal: React.FC<TeamAuditModalProps> = ({
   const loadAuditData = async () => {
     setIsLoading(true);
     try {
-      // Pass no companyId so it fetches across ALL companies
       const res = await fetchAuditLogs(undefined, 300);
       if (res.success && res.logs) {
         setLogs(res.logs);
       } else {
-        // Fallback to local logs
         setLogs(getLocalAuditLogs());
       }
     } catch {
@@ -65,7 +62,7 @@ export const TeamAuditModal: React.FC<TeamAuditModalProps> = ({
     }
   }, [isOpen]);
 
-  // Realtime subscription: prepend new audit entries directly from payload (no re-fetch)
+  // Realtime subscription: prepend new audit entries directly from payload
   useEffect(() => {
     if (!isOpen) return;
     const client = getSupabaseClient();
@@ -76,7 +73,7 @@ export const TeamAuditModal: React.FC<TeamAuditModalProps> = ({
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'audit_logs' }, (payload) => {
         const row = payload.new as any;
         if (!row) return;
-        const newEntry = {
+        const newEntry: AuditLogEntry = {
           id: row.id,
           companyId: row.company_id,
           companyName: row.company_name,
@@ -91,7 +88,9 @@ export const TeamAuditModal: React.FC<TeamAuditModalProps> = ({
       })
       .subscribe();
 
-    return () => { client.removeChannel(channel); };
+    return () => {
+      client.removeChannel(channel);
+    };
   }, [isOpen]);
 
   // Extract distinct company names appearing in logs
@@ -122,19 +121,16 @@ export const TeamAuditModal: React.FC<TeamAuditModalProps> = ({
   // Filtered logs
   const filteredLogs = useMemo(() => {
     return logs.filter(log => {
-      // 1. Company filter
       if (selectedCompanyFilter !== 'ALL') {
         const cName = (log.companyName || '').toLowerCase();
         if (cName !== selectedCompanyFilter.toLowerCase()) return false;
       }
 
-      // 2. Category filter
       if (selectedCategoryFilter !== 'ALL') {
         const cat = getActionCategory(log.action);
         if (cat !== selectedCategoryFilter) return false;
       }
 
-      // 3. Search query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchActor = (log.actorName || '').toLowerCase().includes(q);
@@ -148,6 +144,19 @@ export const TeamAuditModal: React.FC<TeamAuditModalProps> = ({
     });
   }, [logs, selectedCompanyFilter, selectedCategoryFilter, searchQuery]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredLogs.length / PAGE_SIZE));
+  const pagedLogs = filteredLogs.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, selectedCompanyFilter, selectedCategoryFilter]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
   // CSV Export
   const exportLogsAsCSV = () => {
     if (filteredLogs.length === 0) return;
@@ -159,7 +168,7 @@ export const TeamAuditModal: React.FC<TeamAuditModalProps> = ({
       `"${getActionCategory(l.action)}"`,
       `"${l.actorName || ''}"`,
       `"${(l.details || '').replace(/"/g, '""')}"`,
-      `"${l.ipOrDevice || 'Desktop Workspace'}"`
+      `"${l.ipOrDevice || 'Desktop Workspace'}"`,
     ]);
     const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -175,7 +184,7 @@ export const TeamAuditModal: React.FC<TeamAuditModalProps> = ({
   // Badge styler based on action type
   const renderActionBadge = (action: string) => {
     const act = (action || '').toUpperCase();
-    if (act.includes('DELETED')) {
+    if (act.includes('DELETED') || act.includes('TRASH')) {
       return (
         <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 border border-rose-200/80 dark:border-rose-900/60 inline-flex items-center gap-1">
           <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
@@ -183,9 +192,9 @@ export const TeamAuditModal: React.FC<TeamAuditModalProps> = ({
         </span>
       );
     }
-    if (act.includes('CREATED') || act.includes('REGISTERED') || act.includes('ADDED')) {
+    if (act.includes('CREATED') || act.includes('REGISTERED') || act.includes('ADDED') || act.includes('RESTORED')) {
       return (
-        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-900/60 inline-flex items-center gap-1">
+        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/60 inline-flex items-center gap-1">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
           {action.replace(/_/g, ' ')}
         </span>
@@ -227,203 +236,346 @@ export const TeamAuditModal: React.FC<TeamAuditModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-5 animate-in fade-in duration-150">
-      <div className="app-surface-card w-full max-w-4xl bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl flex flex-col h-[90vh] max-h-[820px] overflow-hidden">
-        
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="app-primary-btn w-9 h-9 rounded-xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 flex items-center justify-center shadow-xs shrink-0">
-              <ShieldCheck className="w-5 h-5" />
+    <div className="app-shell-bg flex-1 flex flex-col min-h-0 w-full animate-in fade-in duration-150">
+      {/* Pinned Top Toolbar */}
+      <div className="app-shell-bg shrink-0 pt-3 pb-3 bg-[#fbfbfb] dark:bg-[#09090b] z-20 flex flex-col gap-2.5 border-b border-zinc-200/80 dark:border-zinc-800/80">
+        {/* Top Row: Back + Title + Event Count */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="app-surface-card flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 border border-zinc-200 dark:border-zinc-800 rounded-lg hover:opacity-90 transition cursor-pointer shadow-2xs shrink-0"
+              title="Return to Authorized Staff"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span className="hidden xs:inline">Authorized Staff</span>
+            </button>
+
+            <h1 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-100 tracking-tight truncate">
+              Global Audit Trail
+            </h1>
+          </div>
+
+          <span className="app-subtle-surface px-2 py-0.5 rounded-full text-[10px] font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-zinc-200/50 dark:border-zinc-700/50 shrink-0 tabular-nums">
+            {filteredLogs.length} {filteredLogs.length === 1 ? 'Event' : 'Events'}
+          </span>
+        </div>
+
+        {/* Mobile Expanded Search Bar */}
+        {isMobileSearchOpen && (
+          <div className="relative w-full sm:hidden animate-in fade-in duration-150">
+            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              autoFocus
+              placeholder="Search details, actor, or company..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  setSearchQuery('');
+                  setIsMobileSearchOpen(false);
+                }
+              }}
+              className="app-surface-card w-full h-10 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 focus:border-zinc-400 dark:focus:border-zinc-600 rounded-xl pl-9 pr-9 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none transition shadow-2xs"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setIsMobileSearchOpen(false);
+              }}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+              title="Close search"
+              aria-label="Close search"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Mobile Action Row (Search + Refresh on left, Export on right) */}
+        {!isMobileSearchOpen && (
+          <div className="flex sm:hidden items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsMobileSearchOpen(true)}
+                className={`app-surface-card h-10 w-10 rounded-xl border bg-white dark:bg-[#121215] hover:opacity-90 transition flex items-center justify-center shrink-0 cursor-pointer shadow-2xs ${
+                  searchQuery
+                    ? 'border-zinc-900 dark:border-zinc-100 text-zinc-900 dark:text-zinc-100'
+                    : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300'
+                }`}
+                title="Search audit trail"
+                aria-label="Search audit trail"
+              >
+                <Search className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={loadAuditData}
+                disabled={isLoading}
+                className="app-surface-card h-10 w-10 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] hover:opacity-90 text-zinc-600 dark:text-zinc-300 transition flex items-center justify-center shrink-0 cursor-pointer shadow-2xs"
+                title="Refresh logs"
+                aria-label="Refresh logs"
+              >
+                <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+              </button>
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">
-                  Global Audit Trail
-                </h2>
-                <span className="app-positive-badge hidden sm:inline-flex px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800">
-                  Admin Exclusive
-                </span>
-              </div>
-              <p className="hidden sm:block text-[11px] text-zinc-500 dark:text-zinc-400">
-                Cross-company security logging &bull; Tracks company creation, PIN updates, and staff actions
-              </p>
+
+            <button
+              type="button"
+              onClick={exportLogsAsCSV}
+              disabled={filteredLogs.length === 0}
+              className="app-surface-card h-10 w-10 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] hover:opacity-90 text-zinc-600 dark:text-zinc-300 transition flex items-center justify-center shrink-0 cursor-pointer shadow-2xs disabled:opacity-40"
+              title="Export CSV"
+              aria-label="Export CSV"
+            >
+              <Download className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Mobile Filters Grid (clean equal-width 2-col) */}
+        <div className="grid grid-cols-2 gap-2 sm:hidden">
+          <select
+            value={selectedCompanyFilter}
+            onChange={(e) => setSelectedCompanyFilter(e.target.value)}
+            className="app-surface-card h-9 w-full bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl px-2.5 text-xs focus:outline-none focus:border-zinc-400 cursor-pointer shadow-2xs"
+          >
+            <option value="ALL">All Companies ({availableCompanyNames.length})</option>
+            {availableCompanyNames.map(name => (
+              <option key={name} value={name}>{name}</option>
+            ))}
+          </select>
+
+          <select
+            value={selectedCategoryFilter}
+            onChange={(e) => setSelectedCategoryFilter(e.target.value)}
+            className="app-surface-card h-9 w-full bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl px-2.5 text-xs focus:outline-none focus:border-zinc-400 cursor-pointer shadow-2xs"
+          >
+            <option value="ALL">All Event Types</option>
+            <option value="COMPANY">Company</option>
+            <option value="SECURITY">Security</option>
+            <option value="STAFF">Staff</option>
+            <option value="EMPLOYEE">Employees</option>
+            <option value="PAYROLL">Payroll</option>
+          </select>
+        </div>
+
+        {/* Desktop Single-Row Filter & Action Bar */}
+        <div className="hidden sm:flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="relative w-64">
+              <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Search details, actor, or company..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="app-surface-card w-full h-10 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 focus:border-zinc-400 dark:focus:border-zinc-600 rounded-xl pl-9 pr-8 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none transition shadow-2xs"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer p-0.5"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <Building2 className="w-3.5 h-3.5 text-zinc-400" />
+              <select
+                value={selectedCompanyFilter}
+                onChange={(e) => setSelectedCompanyFilter(e.target.value)}
+                className="app-surface-card h-10 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl px-2.5 text-xs focus:outline-none focus:border-zinc-400 cursor-pointer shadow-2xs max-w-[180px]"
+              >
+                <option value="ALL">All Companies ({availableCompanyNames.length})</option>
+                {availableCompanyNames.map(name => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <Filter className="w-3.5 h-3.5 text-zinc-400" />
+              <select
+                value={selectedCategoryFilter}
+                onChange={(e) => setSelectedCategoryFilter(e.target.value)}
+                className="app-surface-card h-10 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl px-2.5 text-xs focus:outline-none focus:border-zinc-400 cursor-pointer shadow-2xs"
+              >
+                <option value="ALL">All Event Types</option>
+                <option value="COMPANY">Company Management</option>
+                <option value="SECURITY">PIN &amp; Security</option>
+                <option value="STAFF">Staff &amp; Authentication</option>
+                <option value="EMPLOYEE">Employees &amp; Salaries</option>
+                <option value="PAYROLL">Payroll &amp; Snapshots</option>
+              </select>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2 shrink-0">
             <button
+              type="button"
               onClick={loadAuditData}
               disabled={isLoading}
-              className="p-2 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
+              className="app-surface-card h-10 w-10 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] hover:opacity-90 text-zinc-600 dark:text-zinc-300 transition flex items-center justify-center cursor-pointer shadow-2xs"
               title="Refresh logs"
             >
               <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
             <button
+              type="button"
               onClick={exportLogsAsCSV}
               disabled={filteredLogs.length === 0}
-              className="p-2 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer disabled:opacity-40"
+              className="app-surface-card h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] hover:opacity-90 text-zinc-700 dark:text-zinc-200 font-medium text-xs transition inline-flex items-center gap-1.5 cursor-pointer shadow-2xs disabled:opacity-40"
               title="Export filtered logs as CSV"
             >
               <Download className="w-4 h-4" />
-            </button>
-            <button
-              onClick={onClose}
-              className="p-2 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-            >
-              <X className="w-4 h-4" />
+              <span>Export CSV</span>
             </button>
           </div>
         </div>
+      </div>
 
-        {/* Filter Controls Row */}
-        <div className="app-subtle-surface p-3 sm:px-6 bg-zinc-50/70 dark:bg-zinc-900/40 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center gap-2 shrink-0">
-          
-          {/* Search Input */}
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search details, actor, or company..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-8 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 focus:border-zinc-400 dark:focus:border-zinc-600 rounded-lg pl-8 pr-7 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none transition shadow-2xs"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer p-0.5"
+      {/* Scrollable Logs Feed */}
+      <div className="flex-1 overflow-y-auto min-h-0 py-3.5 space-y-2.5 pb-6">
+        {isLoading && logs.length === 0 ? (
+          <div className="py-20 flex flex-col items-center justify-center text-zinc-400 gap-2">
+            <RefreshCw className="w-5 h-5 animate-spin text-zinc-500" />
+            <span className="text-xs">Loading audit logs...</span>
+          </div>
+        ) : filteredLogs.length === 0 ? (
+          <div className="py-20 flex flex-col items-center justify-center text-center space-y-2 max-w-sm mx-auto">
+            <div className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-400 flex items-center justify-center">
+              <History className="w-5 h-5" />
+            </div>
+            <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              No audit events found
+            </p>
+          </div>
+        ) : (
+          pagedLogs.map(log => {
+            const compName = log.companyName || 'Global System';
+            const isGlobal = compName === 'Global System' || !log.companyId;
+
+            return (
+              <div
+                key={log.id}
+                className="app-surface-card bg-white dark:bg-[#121215] border border-zinc-200/90 dark:border-zinc-800/90 rounded-xl p-3.5 hover:border-zinc-300 dark:hover:border-zinc-700 transition shadow-2xs space-y-2"
               >
-                <X className="w-3 h-3" />
-              </button>
-            )}
-          </div>
-
-          {/* Company Filter Dropdown */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <Building2 className="w-3.5 h-3.5 text-zinc-400 hidden sm:block" />
-            <select
-              value={selectedCompanyFilter}
-              onChange={(e) => setSelectedCompanyFilter(e.target.value)}
-              className="h-8 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg px-2 text-xs focus:outline-none focus:border-zinc-400 cursor-pointer shadow-2xs max-w-[170px]"
-            >
-              <option value="ALL">All Companies ({availableCompanyNames.length})</option>
-              {availableCompanyNames.map(name => (
-                <option key={name} value={name}>{name}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Category Filter Dropdown */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <Filter className="w-3.5 h-3.5 text-zinc-400 hidden sm:block" />
-            <select
-              value={selectedCategoryFilter}
-              onChange={(e) => setSelectedCategoryFilter(e.target.value)}
-              className="h-8 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg px-2 text-xs focus:outline-none focus:border-zinc-400 cursor-pointer shadow-2xs"
-            >
-              <option value="ALL">All Event Types</option>
-              <option value="COMPANY">Company Management</option>
-              <option value="SECURITY">PIN &amp; Security</option>
-              <option value="STAFF">Staff &amp; Authentication</option>
-              <option value="EMPLOYEE">Employees &amp; Salaries</option>
-              <option value="PAYROLL">Payroll &amp; Snapshots</option>
-            </select>
-          </div>
-
-          {/* Count pill */}
-          <div className="ml-auto text-[11px] font-medium text-zinc-400 shrink-0">
-            <span>{filteredLogs.length} {filteredLogs.length === 1 ? 'event' : 'events'}</span>
-          </div>
-
-        </div>
-
-        {/* Logs Feed Container */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-2.5">
-          {isLoading && logs.length === 0 ? (
-            <div className="py-20 flex flex-col items-center justify-center text-zinc-400 gap-2">
-              <RefreshCw className="w-5 h-5 animate-spin text-zinc-500" />
-              <span className="text-xs">Aggregating cross-company audit logs...</span>
-            </div>
-          ) : filteredLogs.length === 0 ? (
-            <div className="py-20 flex flex-col items-center justify-center text-center space-y-2 max-w-sm mx-auto">
-              <div className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-400 flex items-center justify-center">
-                <History className="w-5 h-5" />
-              </div>
-              <h3 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">No Audit Events Found</h3>
-              <p className="text-[11px] text-zinc-400">
-                {searchQuery || selectedCompanyFilter !== 'ALL' || selectedCategoryFilter !== 'ALL'
-                  ? 'No audit entries match the current search filters.'
-                  : 'All company actions, PIN updates, and staff modifications will be logged here automatically.'}
-              </p>
-            </div>
-          ) : (
-            filteredLogs.map(log => {
-              const compName = log.companyName || 'Global System';
-              const isGlobal = compName === 'Global System' || !log.companyId;
-
-              return (
-                <div 
-                  key={log.id}
-                  className="bg-white dark:bg-[#16161a] border border-zinc-200/90 dark:border-zinc-800/90 rounded-xl p-3.5 hover:border-zinc-300 dark:hover:border-zinc-700 transition shadow-2xs space-y-2"
-                >
-                  {/* Top Bar: Company Pill + Action Badge + Timestamp */}
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-medium border inline-flex items-center gap-1 ${
-                        isGlobal 
+                {/* Top Bar: Company Pill + Action Badge + Timestamp */}
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-medium border inline-flex items-center gap-1 ${
+                        isGlobal
                           ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
                           : 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200/80 dark:border-blue-800/70 font-semibold'
-                      }`}>
-                        <Building2 className="w-2.5 h-2.5 opacity-70" />
-                        <span className="truncate max-w-[180px]">{compName}</span>
-                      </span>
+                      }`}
+                    >
+                      <Building2 className="w-2.5 h-2.5 opacity-70" />
+                      <span className="truncate max-w-[180px]">{compName}</span>
+                    </span>
 
-                      {renderActionBadge(log.action)}
-                    </div>
-
-                    <div className="text-[11px] text-zinc-400 font-mono flex items-center gap-1.5" title={new Date(log.createdAt).toLocaleString()}>
-                      <Calendar className="w-3 h-3 text-zinc-400" />
-                      <span>{formatRelativeTime(log.createdAt)}</span>
-                    </div>
+                    {renderActionBadge(log.action)}
                   </div>
 
-                  {/* Details Body */}
-                  <div className="text-xs text-zinc-800 dark:text-zinc-200 font-normal leading-relaxed pl-1">
-                    {log.details}
-                  </div>
-
-                  {/* Footer Actor & Terminal Info */}
-                  <div className="flex items-center justify-between text-[10px] text-zinc-400 pt-1 border-t border-zinc-100 dark:border-zinc-800/60 pl-1">
-                    <span className="inline-flex items-center gap-1">
-                      <User className="w-2.5 h-2.5 text-zinc-400" />
-                      <strong className="text-zinc-600 dark:text-zinc-300 font-medium">{log.actorName}</strong>
-                    </span>
-                    <span className="text-zinc-400 truncate max-w-[140px] sm:max-w-none">
-                      {log.ipOrDevice || 'Desktop Workspace'}
-                    </span>
+                  <div
+                    className="text-[11px] text-zinc-400 font-mono flex items-center gap-1.5"
+                    title={new Date(log.createdAt).toLocaleString()}
+                  >
+                    <Calendar className="w-3 h-3 text-zinc-400" />
+                    <span>{formatRelativeTime(log.createdAt)}</span>
                   </div>
                 </div>
-              );
-            })
-          )}
-        </div>
 
-        {/* Modal Footer */}
-        <div className="px-4 sm:px-6 py-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 flex items-center justify-between text-xs text-zinc-500 shrink-0">
-          <span className="text-[11px] hidden sm:inline">
-            Logged actions are cryptographically sealed &bull; Visible only to Administrators
-          </span>
-          <button
-            onClick={onClose}
-            className="w-full sm:w-auto px-3.5 py-1.5 rounded-lg bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 font-medium text-xs hover:opacity-90 transition cursor-pointer text-center"
-          >
-            Close
-          </button>
-        </div>
+                {/* Details Body */}
+                <div className="text-xs text-zinc-800 dark:text-zinc-200 font-normal leading-relaxed pl-0.5">
+                  {log.details}
+                </div>
 
+                {/* Footer Actor & Terminal Info */}
+                <div className="flex items-center justify-between text-[10px] text-zinc-400 pt-1.5 border-t border-zinc-100 dark:border-zinc-800/60 pl-0.5">
+                  <span className="inline-flex items-center gap-1">
+                    <User className="w-2.5 h-2.5 text-zinc-400" />
+                    <strong className="text-zinc-600 dark:text-zinc-300 font-medium">{log.actorName}</strong>
+                  </span>
+                  <span className="text-zinc-400 truncate max-w-[150px] sm:max-w-none">
+                    {log.ipOrDevice || 'Desktop Workspace'}
+                  </span>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Pinned Pagination Footer */}
+      <div className="app-shell-bg shrink-0 border-t border-zinc-200 dark:border-zinc-800 bg-[#fbfbfb] dark:bg-[#09090b] px-4 py-2.5 flex items-center justify-between gap-3">
+        <span className="text-[11px] text-zinc-400">
+          {filteredLogs.length === 0
+            ? 'No results'
+            : `Showing ${Math.min((currentPage - 1) * PAGE_SIZE + 1, filteredLogs.length)}–${Math.min(currentPage * PAGE_SIZE, filteredLogs.length)} of ${filteredLogs.length} ${filteredLogs.length === 1 ? 'event' : 'events'}`}
+        </span>
+
+        {totalPages > 1 && (
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+              disabled={currentPage === 1}
+              className="app-surface-card h-7 w-7 flex items-center justify-center rounded border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] text-zinc-500 dark:text-zinc-400 hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition text-xs cursor-pointer"
+              title="Previous page"
+            >
+              &#8249;
+            </button>
+
+            {Array.from({ length: totalPages }, (_, i) => i + 1)
+              .filter(p => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1)
+              .reduce<(number | '...')[]>((acc, p, idx, arr) => {
+                if (idx > 0 && typeof arr[idx - 1] === 'number' && (p as number) - (arr[idx - 1] as number) > 1) {
+                  acc.push('...');
+                }
+                acc.push(p);
+                return acc;
+              }, [])
+              .map((p, idx) =>
+                p === '...' ? (
+                  <span key={`ellipsis-${idx}`} className="px-1 text-zinc-400 text-xs select-none">
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setCurrentPage(p as number)}
+                    className={`h-7 min-w-[28px] px-1.5 flex items-center justify-center rounded border text-xs font-medium transition cursor-pointer ${
+                      currentPage === p
+                        ? 'app-active-tab bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
+                        : 'app-surface-card bg-white dark:bg-[#121215] border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:opacity-90'
+                    }`}
+                  >
+                    {p}
+                  </button>
+                )
+              )}
+
+            <button
+              type="button"
+              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+              disabled={currentPage === totalPages}
+              className="app-surface-card h-7 w-7 flex items-center justify-center rounded border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] text-zinc-500 dark:text-zinc-400 hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition text-xs cursor-pointer"
+              title="Next page"
+            >
+              &#8250;
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

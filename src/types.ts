@@ -21,6 +21,8 @@ export interface CompanyAccount {
   securityAnswer?: string;
   createdAt?: string;
   lastActiveAt?: string;
+  deletedAt?: string | null;
+  deletedBy?: string;
 }
 
 export interface CompanyProfile {

@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Printer } from 'lucide-react';
-import { PRIVACY_POLICY, TERMS_OF_SERVICE } from './legalContent';
+import { X, Printer, Mail, Clock, MessageCircle, Copy, Check, ShieldCheck } from 'lucide-react';
+import { PRIVACY_POLICY, TERMS_OF_SERVICE, SUPPORT_INFO } from './legalContent';
 
-export type LegalTab = 'privacy' | 'terms';
+export type LegalTab = 'privacy' | 'terms' | 'support';
 
 interface LegalModalProps {
   isOpen: boolean;
@@ -17,7 +17,18 @@ export const LegalModal: React.FC<LegalModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<LegalTab>(initialTab);
   const [activeSectionId, setActiveSectionId] = useState<string>('');
+  const [copiedEmail, setCopiedEmail] = useState(false);
   const contentContainerRef = useRef<HTMLDivElement>(null);
+
+  const handleCopyEmail = () => {
+    try {
+      navigator.clipboard?.writeText(SUPPORT_INFO.email);
+      setCopiedEmail(true);
+      setTimeout(() => setCopiedEmail(false), 2000);
+    } catch {
+      // Ignore clipboard errors
+    }
+  };
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -86,6 +97,18 @@ export const LegalModal: React.FC<LegalModalProps> = ({
             >
               Terms of Service
             </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('support')}
+              className={`text-xs transition-colors cursor-pointer pb-0.5 border-b-2 font-medium ${
+                activeTab === 'support'
+                  ? 'app-accent-text border-current font-semibold'
+                  : 'text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 border-transparent'
+              }`}
+            >
+              Support
+            </button>
           </div>
 
           {/* Right Controls */}
@@ -110,6 +133,81 @@ export const LegalModal: React.FC<LegalModalProps> = ({
         </div>
 
         {/* Modal Content */}
+        {activeTab === 'support' ? (
+          <main className="flex-1 p-6 sm:p-10 overflow-y-auto max-w-2xl mx-auto w-full space-y-6">
+            <div className="space-y-1 border-b border-zinc-100 dark:border-zinc-800 pb-4">
+              <h1 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
+                Support &amp; Compliance Desk
+              </h1>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {/* Support Email Card */}
+              <div className="app-subtle-surface p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                  <Mail className="w-4 h-4 app-accent-text" />
+                  <span>Email Support</span>
+                </div>
+                <p className="text-xs font-mono text-zinc-700 dark:text-zinc-300 break-all select-text">
+                  {SUPPORT_INFO.email}
+                </p>
+                <div className="flex items-center gap-2 pt-1">
+                  <a
+                    href={`mailto:${SUPPORT_INFO.email}?subject=Payroll%20Pro%20Support%20Request`}
+                    className="app-primary-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>Email Us</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={handleCopyEmail}
+                    className="app-surface-card px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:opacity-90 transition cursor-pointer inline-flex items-center gap-1"
+                  >
+                    {copiedEmail ? <Check className="w-3.5 h-3.5 app-positive-text" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedEmail ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Response Hours Card */}
+              <div className="app-subtle-surface p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                  <Clock className="w-4 h-4 app-accent-text" />
+                  <span>Support Hours</span>
+                </div>
+                <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                  {SUPPORT_INFO.businessHours}
+                </p>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                  {SUPPORT_INFO.responseTarget}
+                </p>
+              </div>
+            </div>
+
+            {/* WhatsApp Business Note */}
+            <div className="app-subtle-surface p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 flex items-start gap-3">
+              <MessageCircle className="w-4 h-4 app-positive-text shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">WhatsApp Business Support</p>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                  {SUPPORT_INFO.whatsappStatus}
+                </p>
+              </div>
+            </div>
+
+            {/* NDPA & Statutory Notice Quick Card */}
+            <div className="app-subtle-surface p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 flex items-start gap-3">
+              <ShieldCheck className="w-4 h-4 app-accent-text shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">NDPA Data Residency &amp; Tax Verification</p>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                  Your payroll data stays on your local device and—if Cloud Sync is enabled—in your organization&apos;s configured Supabase region. Always verify statutory PAYE and pension rates in Settings before remitting to tax or pension authorities.
+                </p>
+              </div>
+            </div>
+          </main>
+        ) : (
         <div className="flex-1 flex overflow-hidden">
           
           {/* Minimal Table of Contents (Desktop sidebar) */}
@@ -195,12 +293,19 @@ export const LegalModal: React.FC<LegalModalProps> = ({
 
             {/* Quiet Footer */}
             <div className="pt-6 border-t border-zinc-100 dark:border-zinc-800 text-[11px] text-zinc-400 space-y-1">
-              <p>For inquiries or data protection requests, please reach out to your designated system administrator or contact legal@payrollpro.app.</p>
+              <p>
+                For inquiries, support, or NDPA data protection requests, contact{' '}
+                <a href={`mailto:${SUPPORT_INFO.email}`} className="app-accent-text underline">
+                  {SUPPORT_INFO.email}
+                </a>{' '}
+                ({SUPPORT_INFO.businessHours}).
+              </p>
               <p>&copy; {new Date().getFullYear()} Payroll Pro. All rights reserved.</p>
             </div>
           </main>
 
         </div>
+        )}
       </div>
     </div>
   );

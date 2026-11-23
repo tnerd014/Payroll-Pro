@@ -5,6 +5,13 @@ export interface LegalSection {
   subsections?: { title: string; points: string[] }[];
 }
 
+export const SUPPORT_INFO = {
+  email: 'alconsults85@gmail.com',
+  businessHours: 'Monday – Friday, 9:00 AM – 5:00 PM WAT (UTC+1)',
+  responseTarget: 'Within 1 business day (priority response during month-end payroll week)',
+  whatsappStatus: 'Dedicated WhatsApp Business support is provided to licensed organizations upon onboarding (request access via email).',
+} as const;
+
 export const PRIVACY_POLICY: {
   title: string;
   lastUpdated: string;
@@ -12,7 +19,7 @@ export const PRIVACY_POLICY: {
   sections: LegalSection[];
 } = {
   title: "Privacy Policy",
-  lastUpdated: "October 2026",
+  lastUpdated: "November 2026",
   introduction:
     "This Privacy Policy describes how Payroll Pro (\"we\", \"our\", or \"the Software\") processes, stores, and protects organizational information, employee records, and payroll data. We operate under the principle of data minimization and recognize that payroll information is highly confidential.",
   sections: [
@@ -77,12 +84,43 @@ export const PRIVACY_POLICY: {
       ]
     },
     {
-      id: "storage-sync",
-      title: "4. Storage Architecture and Data Transmission",
+      id: "ndpa-data-residency",
+      title: "4. NDPA (Nigeria Data Protection Act) Compliance & Data Residency",
       content: [
-        "Offline Operation: In standalone offline mode, all company databases, staff rosters, and calculation snapshots remain strictly on your local device storage (IndexedDB). No network requests are dispatched.",
-        "Cloud Synchronization: When an organization connects to a shared PostgreSQL database, data is transmitted over TLS 1.3 encrypted connections and stored encrypted at rest (AES-256).",
-        "Workspace Isolation: Multi-company separation is enforced using PostgreSQL Row-Level Security (RLS) to ensure that records from one workspace cannot be accessed by unauthorized accounts."
+        "Payroll Pro is designed to help organizations align with the Nigeria Data Protection Act (NDPA, 2023) and data minimization principles. Under the NDPA, your organization acts as the Data Controller for employee records, while Payroll Pro acts solely as a software tool / Data Processor.",
+        "Where Your Data Lives:"
+      ],
+      subsections: [
+        {
+          title: "Local Device Storage (Offline & Cache)",
+          points: [
+            "All active company records, employee rosters, and payroll snapshots are stored locally on your Windows PC or Android device using IndexedDB and local application storage.",
+            "In standalone offline mode, 100% of your payroll data remains exclusively on your physical device—no payroll records are transmitted over the internet."
+          ]
+        },
+        {
+          title: "Customer Cloud Region (Optional Supabase Sync)",
+          points: [
+            "When cloud synchronization is enabled, payroll data is stored in your organization's configured Supabase PostgreSQL database in the cloud region chosen when that Supabase project was created (for example, eu-west-1, eu-central-1, or us-east-1).",
+            "All cloud synchronization traffic is encrypted in transit via TLS 1.3 and encrypted at rest (AES-256) by the database host.",
+            "Organizations subject to strict cross-border data transfer rules under the NDPA are responsible for selecting an approved Supabase database region and maintaining appropriate employee privacy notices."
+          ]
+        },
+        {
+          title: "Backup & Data Export Steps",
+          points: [
+            "To back up your records at any time, open Settings → Excel Sync (or File → Export to Excel) and run a Quick Export (.xlsx) to save a complete local workbook of staff, allowances, bank details, and payroll runs.",
+            "Historical locked payroll runs can also be exported as PDF payslips and statutory schedules from Account Reports / Payroll Run."
+          ]
+        },
+        {
+          title: "Permanent Data Deletion Steps",
+          points: [
+            "Single Employee Erasure: Open Staff Directory, select the employee record, and choose Delete to remove the record from active rosters (or Exit to retain historical audit compliance).",
+            "Workspace Wipe / Reset: Administrators can open Settings → System Reset to permanently clear employees, loans, snapshots, or an entire company workspace from local storage and connected cloud tables.",
+            "Cloud Disconnect & Local Removal: Administrators can disconnect Supabase under Settings → Cloud Sync, delete the company project directly in the Supabase dashboard, and uninstall the Desktop/Android app to purge all local device data."
+          ]
+        }
       ]
     },
     {
@@ -98,19 +136,18 @@ export const PRIVACY_POLICY: {
     },
     {
       id: "retention-deletion",
-      title: "6. Data Retention, Portability, and Erasure",
+      title: "6. Data Retention and Session Disposal",
       content: [
-        "Data Portability: Authorized users can export complete employee rosters, salary spreadsheets, and payroll snapshots to Microsoft Excel (.xlsx) workbooks or printable PDF documents at any time.",
-        "Permanent Erasure: Deleting an employee, resetting a company workspace, or disconnecting cloud synchronization triggers immediate removal of associated records from local caches and active database tables.",
-        "Session Disposal: Signing out clears active authentication tokens and terminates active presence channels."
+        "Retention Control: Your organization controls how long payroll snapshots and employee histories are retained to satisfy statutory tax and labor record-keeping periods.",
+        "Session Disposal: Signing out clears active authentication sessions on the device and terminates active realtime synchronization channels."
       ]
     },
     {
       id: "statutory-contact",
-      title: "7. Regulatory Alignment and Inquiries",
+      title: "7. Privacy Inquiries and Support Contact",
       content: [
-        "Payroll Pro is engineered in alignment with applicable data protection principles, including the Nigeria Data Protection Act (NDPA / NDPR) and general data minimization standards.",
-        "For privacy inquiries or technical compliance verification, administrators may contact legal@payrollpro.app or consult the built-in Instruction Manual."
+        `For privacy inquiries, NDPA compliance documentation, or data-deletion assistance, administrators may contact our support desk at ${SUPPORT_INFO.email}.`,
+        `Support Hours: ${SUPPORT_INFO.businessHours}. Standard response time: ${SUPPORT_INFO.responseTarget}.`
       ]
     }
   ]
@@ -123,7 +160,7 @@ export const TERMS_OF_SERVICE: {
   sections: LegalSection[];
 } = {
   title: "Terms of Service",
-  lastUpdated: "October 2026",
+  lastUpdated: "November 2026",
   introduction:
     "These Terms of Service (\"Terms\") govern the use of the Payroll Pro Desktop and Mobile applications. By installing, launching, or using the Software, you agree to these Terms on behalf of your organization.",
   sections: [
@@ -132,26 +169,27 @@ export const TERMS_OF_SERVICE: {
       title: "1. License Grant and Permitted Use",
       content: [
         "Payroll Pro grants you a non-exclusive, non-transferable license to install and use the software for your organization's internal payroll processing and workforce administration.",
-        "Multi-Workspace Management: You may create and administer multiple distinct company workspaces within the application, subject to your organization's internal controls.",
-        "Restrictions: You may not decompile, reverse-engineer, disassemble, modify, or create derivative works of the software computational engine, nor distribute the software for commercial resale."
+        "Multi-Workspace Management: You may create and administer multiple distinct company workspaces within the application, subject to your organization's internal controls and active license tier.",
+        "Restrictions: You may not decompile, reverse-engineer, disassemble, modify, or create derivative works of the software computational engine, nor redistribute the software for unauthorized commercial resale."
       ]
     },
     {
       id: "user-obligations",
       title: "2. User Obligations and Account Security",
       content: [
-        "Credential Security: The customer is solely responsible for maintaining the confidentiality of master administrator passwords, PINs, and security question answers. We cannot recover accounts if all administrative recovery keys and answers are lost.",
+        "Credential Security: The customer is solely responsible for maintaining the confidentiality of master administrator passwords, PINs, 2FA backup codes, and security question answers. We cannot recover accounts if all administrative recovery keys and answers are lost.",
         "Authorized Access: The customer agrees to maintain an accurate roster of authorized operators and promptly revoke credentials for departed or reassigned personnel.",
         "Accuracy of Information: The customer is responsible for ensuring that all employee data, gross compensation values, and banking details entered into the system are accurate and lawful."
       ]
     },
     {
       id: "statutory-disclaimer",
-      title: "3. Calculation Engines and Statutory Tax Disclaimer",
+      title: "3. Calculation Engines and Statutory Tax & Pension Liability Disclaimer",
       content: [
-        "Calculation Framework: Payroll Pro incorporates computation rules based on established statutory guidelines, including the Personal Income Tax Act (PITA 2011 as amended), Consolidated Relief Allowance (CRA), Pension Reform Act 2014, and National Housing Fund (NHF) provisions.",
-        "Statutory Disclaimer: Payroll Pro is an administrative computational tool and does not provide formal legal, tax, or certified public accounting advice. Tax rates, relief caps, pension thresholds, and labor regulations are subject to legislative and administrative change.",
-        "Employer Responsibility: The employer is solely and legally responsible for verifying all calculation formulas, ensuring compliance with relevant jurisdiction-specific laws, and timely remitting all deducted taxes, pensions, and levies to the appropriate government authorities (e.g. State IRS, FIRS, PenCom)."
+        "Configurable Calculation Templates: Payroll Pro provides configurable payroll, PAYE, and pension computation templates based on Nigerian statutory frameworks (including the Personal Income Tax Act as amended, Finance/Tax Acts, Pension Reform Act 2014, and NHF provisions).",
+        "No Tax, Legal, or Accounting Advice: Payroll Pro is an administrative software utility and does NOT provide legal, tax, or certified public accounting advice. Statutory tax brackets, relief rules, minimum wage thresholds, and pension rates (such as 8% employee / 10% employer contributions) are subject to legislative and regulatory changes.",
+        "Mandatory Customer Verification Before Remittance: The customer and employer are SOLELY and LEGALLY responsible for reviewing and verifying all statutory PAYE tax rates, pension percentages, relief allowances, deductions, and computed figures in Settings → Tax & Variables and in each monthly Payroll Run BEFORE disbursing salaries or remitting funds to any government authority or Pension Fund Administrator (including State IRS, FIRS, PenCom, or PFAs).",
+        "No Liability for Remittance Discrepancies: Payroll Pro and its developers accept zero liability for under-deductions, over-deductions, miscalculated tax/pension filings, bank transfer errors, late remittance penalties, interest charges, or regulatory audits arising from unverified tax/pension configurations or user data inputs."
       ]
     },
     {
@@ -165,10 +203,10 @@ export const TERMS_OF_SERVICE: {
     },
     {
       id: "loan-management",
-      title: "5. Employee Loans and Salary Advances",
+      title: "5. Employee Loans, Contributions, and Salary Advances",
       content: [
-        "The software provides tracking facilities for internal staff loans, equipment advances, and salary deductions.",
-        "Agreements to issue loans and make deductions from employee remuneration exist strictly between the employer and the employee. Payroll Pro is not party to such agreements and assumes no responsibility for employment disputes or uncollected balances."
+        "The software provides tracking facilities for internal staff loans, equipment advances, cooperative contributions, and salary deductions.",
+        "Agreements to issue loans, collect cooperative savings, and make deductions from employee remuneration exist strictly between the employer, the cooperative, and the employee. Payroll Pro is not party to such agreements and assumes no responsibility for employment disputes or uncollected balances."
       ]
     },
     {
@@ -176,7 +214,7 @@ export const TERMS_OF_SERVICE: {
       title: "6. Limitation of Liability and Disclaimers",
       content: [
         "To the maximum extent permitted by applicable law, Payroll Pro is provided \"as is\" and \"as available\" without warranties of any kind, whether express, implied, or statutory.",
-        "In no event shall Payroll Pro or its contributors be liable for any direct, indirect, incidental, punitive, or consequential damages (including lost profits, statutory penalties, banking delays, business interruption, or hardware issues) arising from the use or inability to use the software."
+        "In no event shall Payroll Pro or its contributors be liable for any direct, indirect, incidental, punitive, or consequential damages (including lost profits, statutory tax or pension penalties, banking delays, business interruption, or hardware issues) arising from the use or inability to use the software."
       ]
     },
     {
@@ -192,8 +230,18 @@ export const TERMS_OF_SERVICE: {
       title: "8. Termination and Governing Law",
       content: [
         "Termination: The customer may discontinue use of the software at any time by exporting their data and uninstalling the application.",
-        "Survival: Provisions regarding proprietary rights, statutory disclaimers, limitation of liability, and governing law survive termination.",
-        "Governing Law: These Terms are governed by applicable commercial and labor laws, and disputes shall be resolved through good-faith negotiation."
+        "Survival: Provisions regarding proprietary rights, statutory tax and pension disclaimers, limitation of liability, and governing law survive termination.",
+        "Governing Law: These Terms are governed by the laws of the Federal Republic of Nigeria, and disputes shall first be addressed through good-faith negotiation."
+      ]
+    },
+    {
+      id: "support-contact",
+      title: "9. Support Channel and Official Contact",
+      content: [
+        `Official Support Email: ${SUPPORT_INFO.email}`,
+        `Support Hours: ${SUPPORT_INFO.businessHours}`,
+        `Target Response Time: ${SUPPORT_INFO.responseTarget}`,
+        SUPPORT_INFO.whatsappStatus
       ]
     }
   ]

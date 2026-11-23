@@ -51,6 +51,8 @@ import {
   getSavedCloudConfig,
   fetchCompaniesFromSupabase,
   syncCompanyToSupabase,
+  softDeleteCompanyInSupabase,
+  restoreCompanyInSupabase,
   deleteCompanyFromSupabase,
   deleteEmployeeFromCloud,
   saveSingleEmployeeToCloud,
@@ -878,9 +880,26 @@ export function usePayrollStore() {
 
   const [state, setState] = useState<AppState>(() => {
     const list = loadCompaniesRegistry();
-    const firstComp = list[0] || null;
+    const firstComp = list.find(c => !c.deletedAt) || list[0] || null;
     return loadCompanyData(firstComp?.id || 'comp-default', firstComp || undefined);
   });
+
+  const activeCompanies = useMemo(
+    () => companies.filter(c => !c.deletedAt),
+    [companies]
+  );
+
+  const trashedCompanies = useMemo(
+    () =>
+      companies
+        .filter(c => Boolean(c.deletedAt))
+        .sort(
+          (a, b) =>
+            new Date(b.deletedAt || 0).getTime() -
+            new Date(a.deletedAt || 0).getTime()
+        ),
+    [companies]
+  );
 
   const syncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isFirstRender = useRef(true);
@@ -2027,17 +2046,126 @@ export function usePayrollStore() {
   };
 
   const deleteCompany = (companyId: string): { success: boolean; error?: string } => {
-    if (!guardCloudMutation('delete company workspace')) {
+    if (!guardCloudMutation('move company workspace to Trash')) {
       return { success: false, error: 'Cannot delete company while offline in Cloud-Only mode.' };
     }
-    if (companies.length <= 1) {
-      return { success: false, error: 'Cannot delete the only company account in the system.' };
+    const actor = getActiveTeamMember();
+    if (actor && actor.role !== 'Admin') {
+      return { success: false, error: 'Only Administrators can delete company workspaces.' };
+    }
+
+    const targetComp = companies.find(c => c.id === companyId);
+    const targetName = targetComp?.name || 'Workspace';
+    const deletedAt = new Date().toISOString();
+    const deletedBy = actor?.name || 'Administrator';
+
+    try {
+      const nextCompanies = companies.map(c =>
+        c.id === companyId ? { ...c, deletedAt, deletedBy } : c
+      );
+      setCompanies(nextCompanies);
+      saveCompaniesRegistry(nextCompanies);
+
+      if (getSavedCloudConfig().isEnabled) {
+        softDeleteCompanyInSupabase(companyId, deletedBy);
+      }
+
+      logAuditEvent(
+        companyId,
+        targetName,
+        'COMPANY_MOVED_TO_TRASH',
+        `Moved company workspace "${targetName}" to Trash (recoverable for 30 days)`
+      );
+
+      if (activeCompanyId === companyId) {
+        setActiveCompanyId(null);
+      }
+      return { success: true };
+    } catch (e) {
+      console.error('Failed to move company to Trash:', e);
+      return { success: false, error: 'Failed to move company to Trash.' };
+    }
+  };
+
+  const restoreCompany = (companyId: string): { success: boolean; error?: string } => {
+    if (!guardCloudMutation('restore company workspace')) {
+      return { success: false, error: 'Cannot restore company while offline in Cloud-Only mode.' };
+    }
+    const actor = getActiveTeamMember();
+    if (actor && actor.role !== 'Admin') {
+      return { success: false, error: 'Only Administrators can restore company workspaces.' };
+    }
+
+    const targetComp = companies.find(c => c.id === companyId);
+    if (!targetComp) {
+      return { success: false, error: 'Company account not found.' };
+    }
+
+    try {
+      const nextCompanies = companies.map(c =>
+        c.id === companyId ? { ...c, deletedAt: null, deletedBy: '' } : c
+      );
+      setCompanies(nextCompanies);
+      saveCompaniesRegistry(nextCompanies);
+
+      if (getSavedCloudConfig().isEnabled) {
+        restoreCompanyInSupabase(companyId);
+      }
+
+      logAuditEvent(
+        companyId,
+        targetComp.name,
+        'COMPANY_RESTORED',
+        `Restored company workspace "${targetComp.name}" from Trash`
+      );
+
+      return { success: true };
+    } catch (e) {
+      console.error('Failed to restore company account:', e);
+      return { success: false, error: 'Failed to restore company data.' };
+    }
+  };
+
+  const permanentlyDeleteCompany = (
+    companyId: string,
+    downloadBackup: boolean = true
+  ): { success: boolean; error?: string } => {
+    if (!guardCloudMutation('permanently delete company workspace')) {
+      return { success: false, error: 'Cannot permanently delete company while offline in Cloud-Only mode.' };
+    }
+    const actor = getActiveTeamMember();
+    if (actor && actor.role !== 'Admin') {
+      return { success: false, error: 'Only Administrators can permanently delete company workspaces.' };
     }
 
     const targetComp = companies.find(c => c.id === companyId);
     const targetName = targetComp?.name || 'Workspace';
 
     try {
+      if (downloadBackup && typeof window !== 'undefined' && typeof document !== 'undefined') {
+        try {
+          const rawData = localStorage.getItem(COMPANY_DATA_PREFIX + companyId);
+          const payload = {
+            exportedAt: new Date().toISOString(),
+            reason: 'pre_permanent_delete_backup',
+            company: targetComp || { id: companyId, name: targetName },
+            data: rawData ? JSON.parse(rawData) : null,
+          };
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          const safeSlug = targetName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'company';
+          a.href = url;
+          a.download = `payroll-pro-backup-${safeSlug}-${new Date().toISOString().slice(0, 10)}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        } catch (backupErr) {
+          console.warn('Pre-purge backup download skipped:', backupErr);
+        }
+      }
+
       localStorage.removeItem(COMPANY_DATA_PREFIX + companyId);
       const nextCompanies = companies.filter(c => c.id !== companyId);
       setCompanies(nextCompanies);
@@ -2050,8 +2178,8 @@ export function usePayrollStore() {
       logAuditEvent(
         companyId,
         targetName,
-        'COMPANY_DELETED',
-        `Deleted company workspace "${targetName}" and associated local records`
+        'COMPANY_PERMANENTLY_DELETED',
+        `Permanently deleted company workspace "${targetName}" and associated records`
       );
 
       if (activeCompanyId === companyId) {
@@ -2059,8 +2187,8 @@ export function usePayrollStore() {
       }
       return { success: true };
     } catch (e) {
-      console.error('Failed to delete company account:', e);
-      return { success: false, error: 'Failed to delete company data.' };
+      console.error('Failed to permanently delete company account:', e);
+      return { success: false, error: 'Failed to permanently delete company data.' };
     }
   };
 
@@ -3485,7 +3613,8 @@ export function usePayrollStore() {
 
   return {
     state,
-    companies,
+    companies: activeCompanies,
+    trashedCompanies,
     activeCompanyId,
     activeCompany,
     selectCompany,
@@ -3493,6 +3622,8 @@ export function usePayrollStore() {
     createCompany,
     updateCompanyAccount,
     deleteCompany,
+    restoreCompany,
+    permanentlyDeleteCompany,
     setCompaniesList,
     monthLabel,
     activeEmployees,

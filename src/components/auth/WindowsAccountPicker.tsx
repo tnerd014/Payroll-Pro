@@ -1,23 +1,23 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Building2, 
-  Lock, 
-  Unlock, 
-  Plus, 
-  ArrowRight, 
-  ArrowLeft, 
-  Eye, 
-  EyeOff, 
-  MoreVertical, 
-  Edit3, 
-  Trash2, 
-  KeyRound, 
-  Upload, 
-  Image as ImageIcon, 
-  Sun, 
-  Moon, 
-  Minus, 
-  Square, 
+import {
+  Building2,
+  Lock,
+  Unlock,
+  Plus,
+  ArrowRight,
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  MoreVertical,
+  Edit3,
+  Trash2,
+  KeyRound,
+  Upload,
+  Image as ImageIcon,
+  Sun,
+  Moon,
+  Minus,
+  Square,
   X,
   AlertTriangle,
   HelpCircle,
@@ -43,6 +43,7 @@ import { formatDate } from '../../engine/dateUtils';
 import appLogo from '../../../assets/icon.png';
 import { GlobalCloudModal } from './GlobalCloudModal';
 import { TeamMembersPage } from '../team/TeamMembersPage';
+import { CompanyTrashPage } from '../team/CompanyTrashPage';
 import { UserProfilePage } from '../profile/UserProfilePage';
 import { getSavedCloudConfig, SupabaseCloudConfig } from '../../services/supabaseClient';
 import { LegalModal } from '../legal/LegalModal';
@@ -52,6 +53,7 @@ import { verifyCredential } from '../../utils/cryptoAuth';
 
 interface WindowsAccountPickerProps {
   companies: CompanyAccount[];
+  trashedCompanies?: CompanyAccount[];
   initialCompanyId?: string | null;
   onClearInitialCompany?: () => void;
   canGoBack?: boolean;
@@ -60,6 +62,8 @@ interface WindowsAccountPickerProps {
   onCreateCompany: (account: Omit<CompanyAccount, 'id'>, template?: 'default' | 'blank') => { success: boolean; companyId?: string; error?: string };
   onUpdateCompany: (companyId: string, updates: Partial<CompanyAccount>) => void;
   onDeleteCompany: (companyId: string) => { success: boolean; error?: string };
+  onRestoreCompany?: (companyId: string) => { success: boolean; error?: string };
+  onPermanentlyDeleteCompany?: (companyId: string, downloadBackup?: boolean) => { success: boolean; error?: string };
   isDarkTheme: boolean;
   onToggleTheme: () => void;
   onCompaniesSynced?: (companies: CompanyAccount[]) => void;
@@ -74,6 +78,7 @@ interface WindowsAccountPickerProps {
 
 export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
   companies,
+  trashedCompanies = [],
   initialCompanyId,
   onClearInitialCompany,
   canGoBack = false,
@@ -82,6 +87,8 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
   onCreateCompany,
   onUpdateCompany,
   onDeleteCompany,
+  onRestoreCompany,
+  onPermanentlyDeleteCompany,
   isDarkTheme,
   onToggleTheme,
   onCompaniesSynced,
@@ -261,7 +268,31 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
   const [editingCompany, setEditingCompany] = useState<CompanyAccount | null>(null);
   const [deletingCompany, setDeletingCompany] = useState<CompanyAccount | null>(null);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [isLocalTrashPageOpen, setIsLocalTrashPageOpen] = useState(false);
   const [actionMenuOpenId, setActionMenuOpenId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!actionMenuOpenId) return;
+    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || !target.closest('[data-company-action-menu]')) {
+        setActionMenuOpenId(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActionMenuOpenId(null);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [actionMenuOpenId]);
 
   // Form State for Create / Edit
   const [formName, setFormName] = useState('');
@@ -683,7 +714,7 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
 
   return (
     <div className={`app-shell-bg relative w-full h-full overflow-hidden select-none flex flex-col bg-[#fbfbfb] dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 font-sans ${isDarkTheme ? 'dark' : ''}`}>
-      
+
       {/* Header: Android Material 3 Mobile Bar OR Desktop Native Title Bar */}
       {isMobile ? (
         <header className="app-header no-print bg-white/95 dark:bg-[#09090b]/95 backdrop-blur-md border-b border-zinc-200/90 dark:border-zinc-800/90 select-none shrink-0 z-40 shadow-xs">
@@ -771,7 +802,7 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
         </header>
       ) : (
         /* Top Windows Native-Style Bar for Desktop */
-        <header 
+        <header
           className="app-header app-titlebar no-print h-9 bg-white dark:bg-[#09090b] border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between px-3 select-none relative z-50 shrink-0 transition-colors"
           style={{ WebkitAppRegion: 'drag' } as any}
         >
@@ -812,9 +843,8 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
                   type="button"
                   onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
                   title={`${currentUser.name} (${currentUser.role})`}
-                  className={`w-6 h-6 rounded-md flex items-center justify-center transition cursor-pointer ${
-                    isUserMenuOpen ? 'app-header-pill' : ''
-                  }`}
+                  className={`w-6 h-6 rounded-md flex items-center justify-center transition cursor-pointer ${isUserMenuOpen ? 'app-header-pill' : ''
+                    }`}
                 >
                   <User className="w-3.5 h-3.5" />
                 </button>
@@ -859,9 +889,8 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
               <button
                 type="button"
                 onClick={() => setHelpMenuOpen((open) => !open)}
-                className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium transition cursor-pointer ${
-                  helpMenuOpen ? 'app-header-pill' : ''
-                }`}
+                className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium transition cursor-pointer ${helpMenuOpen ? 'app-header-pill' : ''
+                  }`}
                 title="Help"
               >
                 <HelpCircle className="w-3.5 h-3.5" />
@@ -951,21 +980,21 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
                 className="flex items-center ml-1 border-l border-zinc-200 dark:border-zinc-800 pl-1"
                 style={{ borderColor: 'var(--theme-header-border)' }}
               >
-                <button 
+                <button
                   onClick={() => (window as any).electronAPI?.windowMinimize?.()}
                   className="w-6 h-6 flex items-center justify-center rounded transition cursor-pointer"
                   title="Minimize"
                 >
                   <Minus className="w-3 h-3" />
                 </button>
-                <button 
+                <button
                   onClick={() => (window as any).electronAPI?.windowMaximize?.()}
                   className="w-6 h-6 flex items-center justify-center rounded transition cursor-pointer"
                   title="Maximize"
                 >
                   <Square className="w-2.5 h-2.5" />
                 </button>
-                <button 
+                <button
                   onClick={() => (window as any).electronAPI?.windowClose?.()}
                   className="w-6 h-6 flex items-center justify-center rounded hover:bg-rose-500 hover:text-white transition cursor-pointer"
                   title="Close"
@@ -985,7 +1014,7 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
         {selectedForPassword ? (
           <div className="flex-1 flex flex-col items-center justify-center overflow-y-auto p-4 md:p-6">
             <div className="w-full max-w-xs flex flex-col items-center animate-in fade-in zoom-in-95 duration-150">
-              
+
               {/* Back button */}
               <div className="self-start flex items-center justify-between w-full mb-6">
                 <button
@@ -1006,8 +1035,8 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>
-                    {isRecoveringPassword 
-                      ? 'Back to PIN' 
+                    {isRecoveringPassword
+                      ? 'Back to PIN'
                       : (canGoBack ? 'Back' : 'All Companies')}
                   </span>
                 </button>
@@ -1031,9 +1060,9 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
               <div className="relative mb-3">
                 <div className="app-surface-card w-16 h-16 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-center overflow-hidden shadow-xs">
                   {selectedForPassword.logoUrl ? (
-                    <img 
-                      src={selectedForPassword.logoUrl} 
-                      alt={selectedForPassword.name} 
+                    <img
+                      src={selectedForPassword.logoUrl}
+                      alt={selectedForPassword.name}
                       className="w-full h-full object-contain p-1"
                     />
                   ) : (
@@ -1284,18 +1313,30 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
             isMobileView={isMobile}
           />
         ) : isTeamPageOpen ? (
-          /* VIEW 3: FULL PAGE AUTHORIZED TEAM MEMBERS */
+          /* VIEW 3: FULL PAGE AUTHORIZED TEAM MEMBERS (includes Admin Trash page) */
           <TeamMembersPage
             onBack={() => setIsTeamPageOpen(false)}
             currentUser={currentUser || null}
+            trashedCompanies={trashedCompanies}
+            onRestoreCompany={onRestoreCompany}
+            onPermanentlyDeleteCompany={onPermanentlyDeleteCompany}
+          />
+        ) : isLocalTrashPageOpen && isAdmin ? (
+          /* VIEW 4: FULL PAGE TRASH (offline/local mode fallback when Authorized Staff is hidden) */
+          <CompanyTrashPage
+            trashedCompanies={trashedCompanies}
+            onBack={() => setIsLocalTrashPageOpen(false)}
+            backLabel="Workspaces"
+            onRestoreCompany={onRestoreCompany}
+            onPermanentlyDeleteCompany={onPermanentlyDeleteCompany}
           />
         ) : (
           /* VIEW 3: MINIMALIST ACCOUNT SELECTION GRID */
           <div className="flex-1 flex flex-col min-h-0 w-full animate-in fade-in duration-150">
-            
+
             {/* Pinned Minimalist Toolbar (always visible at top, never scrolls) */}
             <div className="app-shell-bg shrink-0 pt-3 pb-3 bg-[#fbfbfb] dark:bg-[#09090b] z-20 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-              
+
               {/* Left: Search Bar */}
               <div className="relative w-full sm:w-64">
                 <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -1318,6 +1359,21 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
 
               {/* Right: Actions */}
               <div className="flex items-center gap-2 sm:ml-auto shrink-0 justify-between sm:justify-end">
+                {/* Offline-only Trash shortcut (in Cloud mode, Trash lives inside Authorized Staff) */}
+                {isAdmin && isLocalMode && trashedCompanies.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setIsLocalTrashPageOpen(true)}
+                    className="app-surface-card h-9 sm:h-8 px-2.5 rounded-lg bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 hover:opacity-90 text-zinc-700 dark:text-zinc-200 font-medium text-xs transition inline-flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
+                    title="Trash"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
+                    <span>Trash</span>
+                    <span className="px-1.5 py-0.2 rounded-full bg-zinc-100 dark:bg-zinc-800 text-[10px] font-semibold tabular-nums text-zinc-600 dark:text-zinc-300">
+                      {trashedCompanies.length}
+                    </span>
+                  </button>
+                )}
                 {/* Authorized Staff — only shown in cloud mode where staff are managed centrally */}
                 {isAdmin && !isLocalMode && (
                   <button
@@ -1389,145 +1445,152 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
               ) : (
                 /* Minimalist 5-Column Grid */
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 w-full pb-4">
-                {filteredCompanies.map((comp) => {
-                  const isMenuOpen = actionMenuOpenId === comp.id;
+                  {filteredCompanies.map((comp) => {
+                    const isMenuOpen = actionMenuOpenId === comp.id;
 
-                  return (
-                    <div
-                      key={comp.id}
-                      className={`app-surface-card group bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800/80 hover:border-zinc-400 dark:hover:border-zinc-700 rounded-xl p-3.5 flex flex-col justify-between transition hover:shadow-sm cursor-pointer relative min-h-[155px] ${openingCompanyId ? 'pointer-events-none' : ''}`}
-                      onClick={() => handleCompanyClick(comp)}
-                    >
-                      {/* Top Action Options Button */}
-                      {!isAuditor && (
-                        <div 
-                          className="absolute top-2.5 right-2.5 z-20"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <button
-                            onClick={() => setActionMenuOpenId(isMenuOpen ? null : comp.id)}
-                            className="p-1.5 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition opacity-100 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
-                            title="Options"
+                    return (
+                      <div
+                        key={comp.id}
+                        className={`app-surface-card group bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800/80 hover:border-zinc-400 dark:hover:border-zinc-700 rounded-xl p-3.5 flex flex-col justify-between transition hover:shadow-sm cursor-pointer relative min-h-[155px] ${openingCompanyId ? 'pointer-events-none' : ''}`}
+                        onClick={() => {
+                          if (actionMenuOpenId) {
+                            setActionMenuOpenId(null);
+                            return;
+                          }
+                          handleCompanyClick(comp);
+                        }}
+                      >
+                        {/* Top Action Options Button */}
+                        {!isAuditor && (
+                          <div
+                            data-company-action-menu
+                            className="absolute top-2.5 right-2.5 z-20"
+                            onClick={(e) => e.stopPropagation()}
                           >
-                            <MoreVertical className="w-3.5 h-3.5" />
-                          </button>
+                            <button
+                              onClick={() => setActionMenuOpenId(isMenuOpen ? null : comp.id)}
+                              className="p-1.5 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition opacity-100 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
+                              title="Options"
+                            >
+                              <MoreVertical className="w-3.5 h-3.5" />
+                            </button>
 
-                          {isMenuOpen && (
-                            <div className="app-surface-card absolute right-0 top-full mt-1 w-40 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-lg shadow-xl py-1 text-xs text-left z-30 animate-in fade-in">
-                              <button
-                                onClick={() => openEditModal(comp)}
-                                className="w-full px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 text-zinc-700 dark:text-zinc-300 flex items-center gap-2 cursor-pointer"
-                              >
-                                <Edit3 className="w-3 h-3 text-zinc-400" />
-                                <span>Edit Details</span>
-                              </button>
-                              
-                              {isAdmin && (
+                            {isMenuOpen && (
+                              <div className="app-surface-card absolute right-0 top-full mt-1 w-40 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-lg shadow-xl py-1 text-xs text-left z-30 animate-in fade-in">
                                 <button
-                                  onClick={() => openPasswordModal(comp)}
+                                  onClick={() => openEditModal(comp)}
                                   className="w-full px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 text-zinc-700 dark:text-zinc-300 flex items-center gap-2 cursor-pointer"
                                 >
-                                  <KeyRound className="w-3 h-3 text-zinc-400" />
-                                  <span>{comp.hasPassword ? 'Change PIN' : 'Set Password'}</span>
+                                  <Edit3 className="w-3 h-3 text-zinc-400" />
+                                  <span>Edit Details</span>
                                 </button>
-                              )}
 
-                              {isAdmin && companies.length > 1 && (
-                                <>
-                                  <div className="h-px bg-zinc-200 dark:bg-zinc-800 my-1" />
+                                {isAdmin && (
                                   <button
-                                    onClick={() => {
-                                      setDeletingCompany(comp);
-                                      setDeleteConfirmText('');
-                                      setActionMenuOpenId(null);
-                                    }}
-                                    className="w-full px-3 py-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 dark:text-rose-400 flex items-center gap-2 cursor-pointer"
+                                    onClick={() => openPasswordModal(comp)}
+                                    className="w-full px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 text-zinc-700 dark:text-zinc-300 flex items-center gap-2 cursor-pointer"
                                   >
-                                    <Trash2 className="w-3 h-3" />
-                                    <span>Delete Company</span>
+                                    <KeyRound className="w-3 h-3 text-zinc-400" />
+                                    <span>{comp.hasPassword ? 'Change PIN' : 'Set Password'}</span>
                                   </button>
-                                </>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      )}
+                                )}
 
-                      {/* Header Avatar & Details */}
-                      <div>
-                        <div className="app-subtle-surface w-9 h-9 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/60 flex items-center justify-center overflow-hidden mb-2.5 shrink-0">
-                          {comp.logoUrl ? (
-                            <img 
-                              src={comp.logoUrl} 
-                              alt={comp.name} 
-                              className="w-full h-full object-contain p-0.5"
-                            />
+                                {isAdmin && (
+                                  <>
+                                    <div className="h-px bg-zinc-200 dark:bg-zinc-800 my-1" />
+                                    <button
+                                      onClick={() => {
+                                        setDeletingCompany(comp);
+                                        setDeleteConfirmText('');
+                                        setActionMenuOpenId(null);
+                                      }}
+                                      className="w-full px-3 py-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 dark:text-rose-400 flex items-center gap-2 cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                      <span>Move to Trash</span>
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Header Avatar & Details */}
+                        <div>
+                          <div className="app-subtle-surface w-9 h-9 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/60 flex items-center justify-center overflow-hidden mb-2.5 shrink-0">
+                            {comp.logoUrl ? (
+                              <img
+                                src={comp.logoUrl}
+                                alt={comp.name}
+                                className="w-full h-full object-contain p-0.5"
+                              />
+                            ) : (
+                              <span className="app-accent-text text-zinc-700 dark:text-zinc-300 font-bold text-xs">
+                                {getInitials(comp.name)}
+                              </span>
+                            )}
+                          </div>
+
+                          <h3 className="font-semibold text-xs text-zinc-900 dark:text-zinc-100 tracking-tight line-clamp-2 leading-snug mb-0.5" title={comp.name}>
+                            {comp.name}
+                          </h3>
+                          <p className="text-[11px] text-zinc-400 dark:text-zinc-500 line-clamp-1" title={comp.subtitle || ''}>
+                            {comp.subtitle || 'Workspace'}
+                          </p>
+                        </div>
+
+                        {/* Footer Status */}
+                        <div className="mt-3 pt-2 border-t border-zinc-100 dark:border-zinc-800/60 flex items-center justify-between text-[10px]">
+                          {comp.hasPassword ? (
+                            <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 font-medium">
+                              <Lock className="w-2.5 h-2.5 text-amber-500" />
+                              <span>Protected</span>
+                            </span>
                           ) : (
-                            <span className="app-accent-text text-zinc-700 dark:text-zinc-300 font-bold text-xs">
-                              {getInitials(comp.name)}
+                            <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 font-medium">
+                              <Unlock className="w-2.5 h-2.5 text-zinc-400" />
+                              <span>Open</span>
+                            </span>
+                          )}
+
+                          {openingCompanyId === comp.id ? (
+                            <span className="text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1 font-medium">
+                              <RefreshCw className="w-2.5 h-2.5 animate-spin text-zinc-500" />
+                              <span>Opening...</span>
+                            </span>
+                          ) : (
+                            <span className="app-accent-text transition inline-flex items-center gap-0.5 font-semibold">
+                              <span>Enter</span>
+                              <ArrowRight className="w-2.5 h-2.5 transition-transform group-hover:translate-x-0.5" />
                             </span>
                           )}
                         </div>
 
-                        <h3 className="font-semibold text-xs text-zinc-900 dark:text-zinc-100 tracking-tight line-clamp-2 leading-snug mb-0.5" title={comp.name}>
-                          {comp.name}
-                        </h3>
-                        <p className="text-[11px] text-zinc-400 dark:text-zinc-500 line-clamp-1" title={comp.subtitle || ''}>
-                          {comp.subtitle || 'Workspace'}
-                        </p>
                       </div>
+                    );
+                  })}
 
-                      {/* Footer Status */}
-                      <div className="mt-3 pt-2 border-t border-zinc-100 dark:border-zinc-800/60 flex items-center justify-between text-[10px]">
-                        {comp.hasPassword ? (
-                          <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 font-medium">
-                            <Lock className="w-2.5 h-2.5 text-amber-500" />
-                            <span>Protected</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 font-medium">
-                            <Unlock className="w-2.5 h-2.5 text-zinc-400" />
-                            <span>Open</span>
-                          </span>
-                        )}
-
-                        {openingCompanyId === comp.id ? (
-                          <span className="text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1 font-medium">
-                            <RefreshCw className="w-2.5 h-2.5 animate-spin text-zinc-500" />
-                            <span>Opening...</span>
-                          </span>
-                        ) : (
-                          <span className="app-accent-text transition inline-flex items-center gap-0.5 font-semibold">
-                            <span>Enter</span>
-                            <ArrowRight className="w-2.5 h-2.5 transition-transform group-hover:translate-x-0.5" />
-                          </span>
-                        )}
+                  {/* Add Company Card — Admin only */}
+                  {canAddCompany && (
+                    <div
+                      onClick={openCreateModal}
+                      className="app-subtle-surface border border-dashed border-zinc-300 dark:border-zinc-800 hover:opacity-90 rounded-xl p-3.5 flex flex-col items-center justify-center text-center transition cursor-pointer min-h-[155px]"
+                    >
+                      <div className="app-surface-card app-accent-text w-8 h-8 rounded-lg border flex items-center justify-center mb-1.5">
+                        <Plus className="w-4 h-4" />
                       </div>
-
+                      <h3 className="font-semibold text-xs text-zinc-800 dark:text-zinc-200 tracking-tight">
+                        Add Company
+                      </h3>
+                      <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                        New workspace
+                      </p>
                     </div>
-                  );
-                })}
+                  )}
 
-                {/* Add Company Card — Admin only */}
-                {canAddCompany && (
-                  <div
-                    onClick={openCreateModal}
-                    className="app-subtle-surface border border-dashed border-zinc-300 dark:border-zinc-800 hover:opacity-90 rounded-xl p-3.5 flex flex-col items-center justify-center text-center transition cursor-pointer min-h-[155px]"
-                  >
-                    <div className="app-surface-card app-accent-text w-8 h-8 rounded-lg border flex items-center justify-center mb-1.5">
-                      <Plus className="w-4 h-4" />
-                    </div>
-                    <h3 className="font-semibold text-xs text-zinc-800 dark:text-zinc-200 tracking-tight">
-                      Add Company
-                    </h3>
-                    <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
-                      New workspace
-                    </p>
-                  </div>
-                )}
-
-              </div>
-            )}
+                </div>
+              )}
             </div>
 
 
@@ -1539,613 +1602,635 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
 
       {/* MODAL: CREATE OR EDIT COMPANY */}
       {(isCreateModalOpen || editingCompany) && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="app-surface-card bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95">
-            
-            {/* Modal Header */}
-            <div className="flex items-center justify-between p-4 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
-              <div className="flex items-center gap-2">
-                <div className="app-subtle-surface w-7 h-7 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 flex items-center justify-center">
-                  <Building2 className="w-3.5 h-3.5 app-accent-text" />
-                </div>
-                <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                  {editingCompany ? 'Edit Company Profile' : 'Add New Company'}
-                </h3>
-              </div>
-              <button 
-                onClick={() => {
-                  setIsCreateModalOpen(false);
-                  setEditingCompany(null);
-                }} 
-                className="p-1 rounded text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition cursor-pointer"
+            <div
+              className={`fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-center animate-in fade-in duration-150 ${isMobile ? 'items-end p-0' : 'items-end sm:items-center p-0 sm:p-4'
+                }`}
+              onClick={() => {
+                setIsCreateModalOpen(false);
+                setEditingCompany(null);
+              }}
+            >
+              <div
+                className={`app-surface-card bg-white dark:bg-[#121215] border-zinc-200 dark:border-zinc-800 w-full shadow-2xl overflow-hidden flex flex-col duration-200 ${isMobile
+                    ? 'border-t rounded-t-3xl max-h-[92vh] animate-in slide-in-from-bottom'
+                    : 'border-t sm:border rounded-t-3xl sm:rounded-xl sm:max-w-lg max-h-[92vh] sm:max-h-[90vh] animate-in slide-in-from-bottom sm:slide-in-from-bottom-0 sm:zoom-in-95'
+                  }`}
+                onClick={(e) => e.stopPropagation()}
               >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+                {/* Mobile Sheet Handle */}
+                <div className={`${isMobile ? 'flex' : 'flex sm:hidden'} justify-center pt-2.5 pb-0.5 shrink-0`}>
+                  <div className="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+                </div>
 
-            {/* Modal Body Form */}
-            <form onSubmit={handleSaveCompany} className="flex flex-col flex-1 overflow-hidden min-h-0">
-              <div className="p-4 space-y-3.5 text-xs overflow-y-auto flex-1">
-                
-                {formError && (
-                  <div className="flex items-center gap-2 p-2 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 rounded-lg text-xs">
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{formError}</span>
+                {/* Modal Header */}
+                  <div className="flex items-center justify-between px-4 py-3 sm:p-4 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
+                    <div className="flex items-center gap-2">
+                      <div className="app-subtle-surface w-7 h-7 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 flex items-center justify-center">
+                        <Building2 className="w-3.5 h-3.5 app-accent-text" />
+                      </div>
+                      <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                        {editingCompany ? 'Edit Company Profile' : 'Add New Company'}
+                      </h3>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setIsCreateModalOpen(false);
+                        setEditingCompany(null);
+                      }}
+                      className="p-1 rounded text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
                   </div>
-                )}
 
-                {/* Company Name */}
-                <div>
-                  <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                    Company Registered Name <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Zenith Energy Ltd"
-                    value={formName}
-                    onChange={(e) => setFormName(e.target.value)}
-                    className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 focus:border-zinc-900 dark:focus:border-zinc-200 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
-                  />
-                </div>
+                  {/* Modal Body Form */}
+                  <form onSubmit={handleSaveCompany} className="flex flex-col flex-1 overflow-hidden min-h-0">
+                    <div className="p-4 space-y-3.5 text-xs overflow-y-auto flex-1">
 
-                {/* Subtitle / Tagline */}
-                <div>
-                  <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                    Industry / Tagline
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Engineering & Power Solutions"
-                    value={formSubtitle}
-                    onChange={(e) => setFormSubtitle(e.target.value)}
-                    className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 focus:border-zinc-900 dark:focus:border-zinc-200 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
-                  />
-                </div>
-
-                {/* Logo Upload Section */}
-                <div>
-                  <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                    Logo
-                  </label>
-                  <div className="app-subtle-surface flex items-center gap-3 p-2.5 bg-zinc-50 dark:bg-zinc-900/40 rounded-lg border border-zinc-200 dark:border-zinc-800">
-                    <div className="app-surface-card w-12 h-12 rounded-lg border border-dashed border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 flex items-center justify-center overflow-hidden shrink-0">
-                      {formLogoUrl ? (
-                        <img src={formLogoUrl} alt="Logo" className="w-full h-full object-contain p-1" />
-                      ) : (
-                        <ImageIcon className="w-4 h-4 text-zinc-400" />
+                      {formError && (
+                        <div className="flex items-center gap-2 p-2 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 rounded-lg text-xs">
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{formError}</span>
+                        </div>
                       )}
-                    </div>
-                    <div className="flex-1 space-y-1">
-                      <p className="text-[10px] text-zinc-400">Used for company tile &amp; payslips</p>
-                      <div className="flex items-center gap-2">
-                        <label className="app-primary-btn px-2 py-0.5 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:opacity-90 rounded text-[10px] font-medium transition inline-flex items-center gap-1 cursor-pointer">
-                          <Upload className="w-2.5 h-2.5" />
-                          <span>Upload</span>
-                          <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
+
+                      {/* Company Name */}
+                      <div>
+                        <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                          Company Registered Name <span className="text-rose-500">*</span>
                         </label>
-                        {formLogoUrl && (
-                          <button
-                            type="button"
-                            onClick={() => setFormLogoUrl('')}
-                            className="px-1.5 py-0.5 text-zinc-400 hover:text-rose-500 text-[10px] transition cursor-pointer"
-                          >
-                            Remove
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Address, Phone, Email */}
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">Phone Number</label>
-                    <input
-                      type="text"
-                      placeholder="+234..."
-                      value={formPhone}
-                      onChange={(e) => setFormPhone(e.target.value)}
-                      className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 focus:border-zinc-900 dark:focus:border-zinc-200 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">Email Address</label>
-                    <input
-                      type="email"
-                      placeholder="info@company.com"
-                      value={formEmail}
-                      onChange={(e) => setFormEmail(e.target.value)}
-                      className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 focus:border-zinc-900 dark:focus:border-zinc-200 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">Office Address</label>
-                  <input
-                    type="text"
-                    placeholder="Address, City, State"
-                    value={formAddress}
-                    onChange={(e) => setFormAddress(e.target.value)}
-                    className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 focus:border-zinc-900 dark:focus:border-zinc-200 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
-                  />
-                </div>
-
-                {/* Password Protection Card — only shown when creating a new company */}
-                {!editingCompany && (
-                  <div className="p-3 bg-zinc-50 dark:bg-zinc-900/40 rounded-lg border border-zinc-200 dark:border-zinc-800 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <span className="font-semibold text-zinc-800 dark:text-zinc-200 block text-xs">Password Protection</span>
-                        <span className="text-[10px] text-zinc-400">Require password or PIN to open this workspace</span>
-                      </div>
-
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={formHasPassword}
-                          onChange={(e) => setFormHasPassword(e.target.checked)}
-                          className="sr-only peer"
-                        />
-                        <div className="w-9 h-5 bg-zinc-200 dark:bg-zinc-700 rounded-full relative transition-colors peer-checked:bg-zinc-800 dark:peer-checked:bg-zinc-200 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-[14px] after:w-[14px] after:transition-all after:shadow-sm peer-checked:after:translate-x-4"></div>
-                      </label>
-                    </div>
-
-                    {formHasPassword && (
-                      <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 space-y-2 animate-in fade-in">
-                        <div className="grid grid-cols-2 gap-2">
-                          <div>
-                            <label className="block text-[10px] text-zinc-500 mb-1">Password</label>
-                            <input
-                              type="password"
-                              placeholder="Password"
-                              value={formPassword}
-                              onChange={(e) => setFormPassword(e.target.value)}
-                              className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2 text-xs text-zinc-900 dark:text-white focus:outline-none"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] text-zinc-500 mb-1">Confirm</label>
-                            <input
-                              type="password"
-                              placeholder="Confirm password"
-                              value={formConfirmPassword}
-                              onChange={(e) => setFormConfirmPassword(e.target.value)}
-                              className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2 text-xs text-zinc-900 dark:text-white focus:outline-none"
-                            />
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-[10px] text-zinc-500 mb-1">Hint (Optional)</label>
-                          <input
-                            type="text"
-                            placeholder="Password hint"
-                            value={formPasswordHint}
-                            onChange={(e) => setFormPasswordHint(e.target.value)}
-                            className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2 text-xs text-zinc-900 dark:text-white focus:outline-none"
-                          />
-                        </div>
-
-                        {/* Security Question */}
-                        <div>
-                          <label className="block text-[10px] text-zinc-500 mb-1">
-                            Security Question <span className="text-rose-500">*</span>
-                          </label>
-                          <select
-                            value={formSecurityQuestion}
-                            onChange={(e) => setFormSecurityQuestion(e.target.value)}
-                            className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2 text-xs text-zinc-900 dark:text-white focus:outline-none"
-                          >
-                            {DEFAULT_SECURITY_QUESTIONS.map((q, idx) => (
-                              <option key={idx} value={q}>{q}</option>
-                            ))}
-                          </select>
-                          {formSecurityQuestion === 'Write your own custom question...' && (
-                            <input
-                              type="text"
-                              placeholder="Type your custom security question"
-                              value={formCustomSecurityQuestion}
-                              onChange={(e) => setFormCustomSecurityQuestion(e.target.value)}
-                              className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2 text-xs text-zinc-900 dark:text-white focus:outline-none mt-1.5"
-                            />
-                          )}
-                        </div>
-
-                        {/* Security Answer */}
-                        <div>
-                          <label className="block text-[10px] text-zinc-500 mb-1">
-                            Security Answer <span className="text-rose-500">*</span>
-                          </label>
-                          <div className="relative">
-                            <input
-                              type={showFormSecurityAnswer ? 'text' : 'password'}
-                              placeholder="Answer for password recovery (e.g. RC-10294 or Lagos)"
-                              value={formSecurityAnswer}
-                              onChange={(e) => setFormSecurityAnswer(e.target.value)}
-                              className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded pl-2 pr-6 text-xs text-zinc-900 dark:text-white focus:outline-none"
-                              autoComplete="off"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setShowFormSecurityAnswer(v => !v)}
-                              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 cursor-pointer"
-                              title={showFormSecurityAnswer ? 'Hide answer' : 'Show answer'}
-                            >
-                              {showFormSecurityAnswer ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                            </button>
-                          </div>
-                          <span className="text-[9px] text-zinc-400 mt-0.5 block">
-                            Required to verify your identity and reset your PIN if forgotten.
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-              </div>
-
-              {/* Modal Footer */}
-              <div className="app-subtle-surface flex items-center justify-end gap-2 p-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsCreateModalOpen(false);
-                    setEditingCompany(null);
-                  }}
-                  className="px-3 py-1.5 rounded text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 text-xs font-medium transition cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="app-primary-btn px-3.5 py-1.5 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:opacity-90 rounded text-xs font-semibold shadow-xs transition active:scale-95 cursor-pointer"
-                >
-                  {editingCompany ? 'Save Changes' : 'Create Company'}
-                </button>
-              </div>
-
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: DELETE COMPANY CONFIRMATION */}
-      {deletingCompany && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="app-surface-card bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-xl w-full max-w-sm shadow-2xl p-5 text-center animate-in fade-in zoom-in-95">
-            <div className="w-10 h-10 rounded-full bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 mx-auto flex items-center justify-center mb-2.5">
-              <AlertTriangle className="w-5 h-5" />
-            </div>
-            <h3 className="text-sm font-bold text-zinc-900 dark:text-white mb-1">Delete Company Account?</h3>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-3 leading-relaxed">
-              Are you sure you want to delete <strong className="text-zinc-900 dark:text-white">{deletingCompany.name}</strong>? All employee and payroll records will be removed.
-            </p>
-
-            <div className="mb-4 text-left">
-              <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1.5 text-center">
-                Type <strong className="font-mono text-rose-600 dark:text-rose-400 font-bold">delete</strong> to confirm:
-              </label>
-              <input
-                type="text"
-                value={deleteConfirmText}
-                onChange={(e) => setDeleteConfirmText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && deleteConfirmText.trim().toLowerCase() === 'delete') {
-                    onDeleteCompany(deletingCompany.id);
-                    setDeletingCompany(null);
-                    setDeleteConfirmText('');
-                  }
-                }}
-                placeholder='delete'
-                autoFocus
-                className="w-full text-center px-3 py-1.5 text-xs font-mono border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 outline-none focus:border-rose-500 dark:focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
-              />
-            </div>
-
-            <div className="flex items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setDeletingCompany(null);
-                  setDeleteConfirmText('');
-                }}
-                className="px-3.5 py-1.5 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 rounded text-xs font-medium transition cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={deleteConfirmText.trim().toLowerCase() !== 'delete'}
-                onClick={() => {
-                  if (deleteConfirmText.trim().toLowerCase() === 'delete') {
-                    onDeleteCompany(deletingCompany.id);
-                    setDeletingCompany(null);
-                    setDeleteConfirmText('');
-                  }
-                }}
-                className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded text-xs font-semibold transition cursor-pointer"
-              >
-                Delete Company
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: DEDICATED SET / CHANGE PASSWORD */}
-      {passwordModalCompany && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="app-surface-card bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-xl w-full max-w-sm shadow-2xl flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95">
-
-            {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
-              <div className="flex items-center gap-2">
-                <div className="app-primary-btn w-6 h-6 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 flex items-center justify-center">
-                  <KeyRound className="w-3.5 h-3.5" />
-                </div>
-                <div>
-                  <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                    {passwordModalCompany.hasPassword ? 'Change Password / PIN' : 'Set Password / PIN'}
-                  </h3>
-                  <p className="text-[10px] text-zinc-400 truncate max-w-[180px]">{passwordModalCompany.name}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPasswordModalCompany(null)}
-                className="p-1 rounded text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Body */}
-            <form onSubmit={handleSavePasswordOnly} className="flex flex-col flex-1 overflow-hidden min-h-0">
-              <div className="p-4 space-y-3 text-xs overflow-y-auto flex-1">
-
-                {pwdModalError && (
-                  <div className="flex items-center gap-2 p-2 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 rounded-lg text-xs">
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{pwdModalError}</span>
-                  </div>
-                )}
-
-                {/* Enable / disable toggle */}
-                <div className="flex items-center justify-between p-2.5 bg-zinc-50 dark:bg-zinc-900/40 rounded-lg border border-zinc-200 dark:border-zinc-800">
-                  <div>
-                    <span className="font-semibold text-zinc-800 dark:text-zinc-200 block">Enable Protection</span>
-                    <span className="text-[10px] text-zinc-400">Require password to open this workspace</span>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={pwdModalHasPassword}
-                      onChange={(e) => setPwdModalHasPassword(e.target.checked)}
-                      className="sr-only peer"
-                    />
-                    <div className="w-9 h-5 bg-zinc-200 dark:bg-zinc-700 rounded-full relative transition-colors peer-checked:bg-zinc-800 dark:peer-checked:bg-zinc-200 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-[14px] after:w-[14px] after:transition-all after:shadow-sm peer-checked:after:translate-x-4"></div>
-                  </label>
-                </div>
-
-                {/* Fields only when protection is ON */}
-                {pwdModalHasPassword && (
-                  <div className="space-y-2.5 animate-in fade-in">
-
-                    {/* Current password (only if one already exists) */}
-                    {passwordModalCompany.hasPassword && passwordModalCompany.password && (
-                      <div>
-                        <label className="block text-[10px] text-zinc-500 mb-1">
-                          Current Password <span className="text-rose-500">*</span>
-                        </label>
-                        <div className="relative">
-                          <input
-                            type={showModalCurrentPwd ? 'text' : 'password'}
-                            placeholder="Enter current password"
-                            value={pwdModalCurrentPassword}
-                            onChange={(e) => setPwdModalCurrentPassword(e.target.value)}
-                            className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded pl-2 pr-6 text-xs text-zinc-900 dark:text-white focus:outline-none"
-                            autoComplete="current-password"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowModalCurrentPwd(v => !v)}
-                            className="absolute right-1.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 cursor-pointer"
-                            title={showModalCurrentPwd ? 'Hide password' : 'Show password'}
-                          >
-                            {showModalCurrentPwd ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* New Password */}
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="block text-[10px] text-zinc-500 mb-1">New Password <span className="text-rose-500">*</span></label>
-                        <div className="relative">
-                          <input
-                            type={showModalNewPwd ? 'text' : 'password'}
-                            placeholder="New password"
-                            value={pwdModalNewPassword}
-                            onChange={(e) => setPwdModalNewPassword(e.target.value)}
-                            className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded pl-2 pr-6 text-xs text-zinc-900 dark:text-white focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowModalNewPwd(v => !v)}
-                            className="absolute right-1.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600"
-                          >
-                            {showModalNewPwd ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                          </button>
-                        </div>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-zinc-500 mb-1">Confirm <span className="text-rose-500">*</span></label>
-                        <input
-                          type="password"
-                          placeholder="Confirm password"
-                          value={pwdModalConfirmPassword}
-                          onChange={(e) => setPwdModalConfirmPassword(e.target.value)}
-                          className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2 text-xs text-zinc-900 dark:text-white focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Hint */}
-                    <div>
-                      <label className="block text-[10px] text-zinc-500 mb-1">Password Hint (Optional)</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. My cat's name"
-                        value={pwdModalHint}
-                        onChange={(e) => setPwdModalHint(e.target.value)}
-                        className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2 text-xs text-zinc-900 dark:text-white focus:outline-none"
-                      />
-                    </div>
-
-                    {/* Security Question */}
-                    <div>
-                      <label className="block text-[10px] text-zinc-500 mb-1">
-                        Security Question <span className="text-rose-500">*</span>
-                      </label>
-                      <select
-                        value={pwdModalSecurityQuestion}
-                        onChange={(e) => setPwdModalSecurityQuestion(e.target.value)}
-                        className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2 text-xs text-zinc-900 dark:text-white focus:outline-none"
-                      >
-                        {DEFAULT_SECURITY_QUESTIONS.map((q, idx) => (
-                          <option key={idx} value={q}>{q}</option>
-                        ))}
-                      </select>
-                      {pwdModalSecurityQuestion === 'Write your own custom question...' && (
                         <input
                           type="text"
-                          placeholder="Type your custom security question"
-                          value={pwdModalCustomQuestion}
-                          onChange={(e) => setPwdModalCustomQuestion(e.target.value)}
-                          className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2 text-xs text-zinc-900 dark:text-white focus:outline-none mt-1.5"
+                          required
+                          placeholder="e.g. Zenith Energy Ltd"
+                          value={formName}
+                          onChange={(e) => setFormName(e.target.value)}
+                          className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 focus:border-zinc-900 dark:focus:border-zinc-200 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
                         />
+                      </div>
+
+                      {/* Subtitle / Tagline */}
+                      <div>
+                        <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                          Industry / Tagline
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Engineering & Power Solutions"
+                          value={formSubtitle}
+                          onChange={(e) => setFormSubtitle(e.target.value)}
+                          className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 focus:border-zinc-900 dark:focus:border-zinc-200 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
+                        />
+                      </div>
+
+                      {/* Logo Upload Section */}
+                      <div>
+                        <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                          Logo
+                        </label>
+                        <div className="app-subtle-surface flex items-center gap-3 p-2.5 bg-zinc-50 dark:bg-zinc-900/40 rounded-lg border border-zinc-200 dark:border-zinc-800">
+                          <div className="app-surface-card w-12 h-12 rounded-lg border border-dashed border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 flex items-center justify-center overflow-hidden shrink-0">
+                            {formLogoUrl ? (
+                              <img src={formLogoUrl} alt="Logo" className="w-full h-full object-contain p-1" />
+                            ) : (
+                              <ImageIcon className="w-4 h-4 text-zinc-400" />
+                            )}
+                          </div>
+                          <div className="flex-1 space-y-1">
+                            <p className="text-[10px] text-zinc-400">Used for company tile &amp; payslips</p>
+                            <div className="flex items-center gap-2">
+                              <label className="app-primary-btn px-2 py-0.5 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:opacity-90 rounded text-[10px] font-medium transition inline-flex items-center gap-1 cursor-pointer">
+                                <Upload className="w-2.5 h-2.5" />
+                                <span>Upload</span>
+                                <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
+                              </label>
+                              {formLogoUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => setFormLogoUrl('')}
+                                  className="px-1.5 py-0.5 text-zinc-400 hover:text-rose-500 text-[10px] transition cursor-pointer"
+                                >
+                                  Remove
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Address, Phone, Email */}
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">Phone Number</label>
+                          <input
+                            type="text"
+                            placeholder="+234..."
+                            value={formPhone}
+                            onChange={(e) => setFormPhone(e.target.value)}
+                            className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 focus:border-zinc-900 dark:focus:border-zinc-200 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">Email Address</label>
+                          <input
+                            type="email"
+                            placeholder="info@company.com"
+                            value={formEmail}
+                            onChange={(e) => setFormEmail(e.target.value)}
+                            className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 focus:border-zinc-900 dark:focus:border-zinc-200 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">Office Address</label>
+                        <input
+                          type="text"
+                          placeholder="Address, City, State"
+                          value={formAddress}
+                          onChange={(e) => setFormAddress(e.target.value)}
+                          className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 focus:border-zinc-900 dark:focus:border-zinc-200 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
+                        />
+                      </div>
+
+                      {/* Password Protection Card — only shown when creating a new company */}
+                      {!editingCompany && (
+                        <div className="p-3 bg-zinc-50 dark:bg-zinc-900/40 rounded-lg border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <span className="font-semibold text-zinc-800 dark:text-zinc-200 block text-xs">Password Protection</span>
+                              <span className="text-[10px] text-zinc-400">Require password or PIN to open this workspace</span>
+                            </div>
+
+                            <label className="relative inline-flex items-center cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={formHasPassword}
+                                onChange={(e) => setFormHasPassword(e.target.checked)}
+                                className="sr-only peer"
+                              />
+                              <div className="w-9 h-5 bg-zinc-200 dark:bg-zinc-700 rounded-full relative transition-colors peer-checked:bg-zinc-800 dark:peer-checked:bg-zinc-200 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-[14px] after:w-[14px] after:transition-all after:shadow-sm peer-checked:after:translate-x-4"></div>
+                            </label>
+                          </div>
+
+                          {formHasPassword && (
+                            <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 space-y-2 animate-in fade-in">
+                              <div className="grid grid-cols-2 gap-2">
+                                <div>
+                                  <label className="block text-[10px] text-zinc-500 mb-1">Password</label>
+                                  <input
+                                    type="password"
+                                    placeholder="Password"
+                                    value={formPassword}
+                                    onChange={(e) => setFormPassword(e.target.value)}
+                                    className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2 text-xs text-zinc-900 dark:text-white focus:outline-none"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] text-zinc-500 mb-1">Confirm</label>
+                                  <input
+                                    type="password"
+                                    placeholder="Confirm password"
+                                    value={formConfirmPassword}
+                                    onChange={(e) => setFormConfirmPassword(e.target.value)}
+                                    className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2 text-xs text-zinc-900 dark:text-white focus:outline-none"
+                                  />
+                                </div>
+                              </div>
+
+                              <div>
+                                <label className="block text-[10px] text-zinc-500 mb-1">Hint (Optional)</label>
+                                <input
+                                  type="text"
+                                  placeholder="Password hint"
+                                  value={formPasswordHint}
+                                  onChange={(e) => setFormPasswordHint(e.target.value)}
+                                  className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2 text-xs text-zinc-900 dark:text-white focus:outline-none"
+                                />
+                              </div>
+
+                              {/* Security Question */}
+                              <div>
+                                <label className="block text-[10px] text-zinc-500 mb-1">
+                                  Security Question <span className="text-rose-500">*</span>
+                                </label>
+                                <select
+                                  value={formSecurityQuestion}
+                                  onChange={(e) => setFormSecurityQuestion(e.target.value)}
+                                  className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2 text-xs text-zinc-900 dark:text-white focus:outline-none"
+                                >
+                                  {DEFAULT_SECURITY_QUESTIONS.map((q, idx) => (
+                                    <option key={idx} value={q}>{q}</option>
+                                  ))}
+                                </select>
+                                {formSecurityQuestion === 'Write your own custom question...' && (
+                                  <input
+                                    type="text"
+                                    placeholder="Type your custom security question"
+                                    value={formCustomSecurityQuestion}
+                                    onChange={(e) => setFormCustomSecurityQuestion(e.target.value)}
+                                    className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2 text-xs text-zinc-900 dark:text-white focus:outline-none mt-1.5"
+                                  />
+                                )}
+                              </div>
+
+                              {/* Security Answer */}
+                              <div>
+                                <label className="block text-[10px] text-zinc-500 mb-1">
+                                  Security Answer <span className="text-rose-500">*</span>
+                                </label>
+                                <div className="relative">
+                                  <input
+                                    type={showFormSecurityAnswer ? 'text' : 'password'}
+                                    placeholder="Answer for password recovery (e.g. RC-10294 or Lagos)"
+                                    value={formSecurityAnswer}
+                                    onChange={(e) => setFormSecurityAnswer(e.target.value)}
+                                    className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded pl-2 pr-6 text-xs text-zinc-900 dark:text-white focus:outline-none"
+                                    autoComplete="off"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowFormSecurityAnswer(v => !v)}
+                                    className="absolute right-1.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 cursor-pointer"
+                                    title={showFormSecurityAnswer ? 'Hide answer' : 'Show answer'}
+                                  >
+                                    {showFormSecurityAnswer ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                                  </button>
+                                </div>
+                                <span className="text-[9px] text-zinc-400 mt-0.5 block">
+                                  Required to verify your identity and reset your PIN if forgotten.
+                                </span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       )}
+
                     </div>
 
-                    {/* Security Answer */}
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="block text-[10px] text-zinc-500">
-                          Security Answer{' '}
-                          {Boolean(passwordModalCompany.securityAnswer) ? (
-                            <span className="text-zinc-400 font-normal">(Leave blank to keep current)</span>
-                          ) : (
-                            <span className="text-rose-500">*</span>
-                          )}
-                        </label>
-                        {Boolean(passwordModalCompany.securityAnswer) && (
-                          <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-medium inline-flex items-center gap-0.5">
-                            <Check className="w-2.5 h-2.5" /> Configured
-                          </span>
-                        )}
-                      </div>
-                      <div className="relative">
-                        <input
-                          type={showModalSecurityAnswer ? 'text' : 'password'}
-                          placeholder={
-                            passwordModalCompany.securityAnswer
-                              ? '•••••••• (Enter new answer to update)'
-                              : 'Answer used for password recovery'
-                          }
-                          value={pwdModalSecurityAnswer}
-                          onChange={(e) => setPwdModalSecurityAnswer(e.target.value)}
-                          className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded pl-2 pr-6 text-xs text-zinc-900 dark:text-white focus:outline-none"
-                          autoComplete="off"
-                        />
+                    {/* Modal Footer */}
+                      <div className={`app-subtle-surface flex items-center justify-end gap-2 p-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 shrink-0 ${isMobile ? 'pb-[max(0.75rem,env(safe-area-inset-bottom))]' : 'pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-3'
+                        }`}>
                         <button
                           type="button"
-                          onClick={() => setShowModalSecurityAnswer(v => !v)}
-                          className="absolute right-1.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 cursor-pointer"
-                          title={showModalSecurityAnswer ? 'Hide answer' : 'Show answer'}
+                          onClick={() => {
+                            setIsCreateModalOpen(false);
+                            setEditingCompany(null);
+                          }}
+                          className="px-3.5 py-2 sm:py-1.5 rounded-lg text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 text-xs font-medium transition cursor-pointer"
                         >
-                          {showModalSecurityAnswer ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          className="app-primary-btn px-4 py-2 sm:py-1.5 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:opacity-90 rounded-lg text-xs font-semibold shadow-xs transition active:scale-95 cursor-pointer"
+                        >
+                          {editingCompany ? 'Save Changes' : 'Create Company'}
                         </button>
                       </div>
-                      <span className="text-[9px] text-zinc-400 mt-0.5 block">
-                        {passwordModalCompany.securityAnswer
-                          ? 'Protected: stored securely and hidden from view to prevent unauthorized resets.'
-                          : 'Required to verify your identity and reset your PIN if forgotten.'}
-                      </span>
-                    </div>
 
-                  </div>
-                )}
-
-                {/* Disable protection: verify current password before removing */}
-                {!pwdModalHasPassword && passwordModalCompany.hasPassword && passwordModalCompany.password && (
-                  <div className="animate-in fade-in">
-                    <label className="block text-[10px] text-zinc-500 mb-1">
-                      Enter current password to disable protection <span className="text-rose-500">*</span>
-                    </label>
-                    <div className="relative">
-                      <input
-                        type={showModalCurrentPwd ? 'text' : 'password'}
-                        placeholder="Current password"
-                        value={pwdModalCurrentPassword}
-                        onChange={(e) => setPwdModalCurrentPassword(e.target.value)}
-                        className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded pl-2 pr-6 text-xs text-zinc-900 dark:text-white focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowModalCurrentPwd(v => !v)}
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 cursor-pointer"
-                        title={showModalCurrentPwd ? 'Hide password' : 'Show password'}
-                      >
-                        {showModalCurrentPwd ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
+                  </form>
+                </div>
               </div>
-
-              {/* Footer */}
-              <div className="app-subtle-surface flex items-center justify-end gap-2 p-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setPasswordModalCompany(null)}
-                  className="px-3 py-1.5 rounded text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 text-xs font-medium transition cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="app-primary-btn px-3.5 py-1.5 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:opacity-90 rounded text-xs font-semibold shadow-xs transition active:scale-95 cursor-pointer"
-                >
-                  {pwdModalHasPassword ? 'Save Password' : 'Remove Protection'}
-                </button>
-              </div>
-            </form>
-
-          </div>
-        </div>
       )}
 
-      {/* Global Cloud Database Setup Modal */}
-      <GlobalCloudModal
-        isOpen={isCloudModalOpen}
-        onClose={() => setIsCloudModalOpen(false)}
-        localCompanies={companies}
-        onCompaniesSynced={handleCompaniesSynced}
-      />
+              {/* MODAL: MOVE COMPANY TO TRASH CONFIRMATION */}
+              {deletingCompany && (() => {
+                const nameMatches =
+                  deleteConfirmText.trim().toLowerCase() === deletingCompany.name.trim().toLowerCase();
+                return (
+                  <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+                    <div className="app-surface-card bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-xl w-full max-w-sm shadow-2xl p-5 text-center animate-in fade-in zoom-in-95">
+                      <div className="w-10 h-10 rounded-full bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 mx-auto flex items-center justify-center mb-2.5">
+                        <Trash2 className="w-4 h-4" />
+                      </div>
+                      <h3 className="text-sm font-bold text-zinc-900 dark:text-white mb-1">Move to Trash</h3>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-3">
+                        <strong className="text-zinc-900 dark:text-white">{deletingCompany.name}</strong> · Recoverable for 30 days
+                      </p>
 
-      {/* Global Legal & Help Modal (Terms of Service / Privacy Policy) */}
-      <LegalModal
-        isOpen={isLegalModalOpen}
-        onClose={() => setIsLegalModalOpen(false)}
-        initialTab={legalModalTab}
-      />
+                      <div className="mb-4 text-left">
+                        <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1.5 text-center">
+                          Type <strong className="font-mono text-zinc-900 dark:text-zinc-100">{deletingCompany.name}</strong>
+                        </label>
+                        <input
+                          type="text"
+                          value={deleteConfirmText}
+                          onChange={(e) => setDeleteConfirmText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && nameMatches) {
+                              onDeleteCompany(deletingCompany.id);
+                              setDeletingCompany(null);
+                              setDeleteConfirmText('');
+                            }
+                          }}
+                          placeholder={deletingCompany.name}
+                          autoFocus
+                          className="w-full text-center px-3 py-1.5 text-xs font-mono border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 outline-none focus:border-rose-500 dark:focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
+                        />
+                      </div>
 
-    </div>
-  );
+                      <div className="flex items-center justify-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeletingCompany(null);
+                            setDeleteConfirmText('');
+                          }}
+                          className="px-3.5 py-1.5 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-lg text-xs font-medium transition cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!nameMatches}
+                          onClick={() => {
+                            if (nameMatches) {
+                              onDeleteCompany(deletingCompany.id);
+                              setDeletingCompany(null);
+                              setDeleteConfirmText('');
+                            }
+                          }}
+                          className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg text-xs font-semibold transition cursor-pointer"
+                        >
+                          Move to Trash
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* MODAL: DEDICATED SET / CHANGE PASSWORD */}
+              {passwordModalCompany && (
+                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+                  <div className="app-surface-card bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-xl w-full max-w-sm shadow-2xl flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95">
+
+                    {/* Header */}
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
+                      <div className="flex items-center gap-2">
+                        <div className="app-primary-btn w-6 h-6 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 flex items-center justify-center">
+                          <KeyRound className="w-3.5 h-3.5" />
+                        </div>
+                        <div>
+                          <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                            {passwordModalCompany.hasPassword ? 'Change Password / PIN' : 'Set Password / PIN'}
+                          </h3>
+                          <p className="text-[10px] text-zinc-400 truncate max-w-[180px]">{passwordModalCompany.name}</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPasswordModalCompany(null)}
+                        className="p-1 rounded text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* Body */}
+                    <form onSubmit={handleSavePasswordOnly} className="flex flex-col flex-1 overflow-hidden min-h-0">
+                      <div className="p-4 space-y-3 text-xs overflow-y-auto flex-1">
+
+                        {pwdModalError && (
+                          <div className="flex items-center gap-2 p-2 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 rounded-lg text-xs">
+                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{pwdModalError}</span>
+                          </div>
+                        )}
+
+                        {/* Enable / disable toggle */}
+                        <div className="flex items-center justify-between p-2.5 bg-zinc-50 dark:bg-zinc-900/40 rounded-lg border border-zinc-200 dark:border-zinc-800">
+                          <div>
+                            <span className="font-semibold text-zinc-800 dark:text-zinc-200 block">Enable Protection</span>
+                            <span className="text-[10px] text-zinc-400">Require password to open this workspace</span>
+                          </div>
+                          <label className="relative inline-flex items-center cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={pwdModalHasPassword}
+                              onChange={(e) => setPwdModalHasPassword(e.target.checked)}
+                              className="sr-only peer"
+                            />
+                            <div className="w-9 h-5 bg-zinc-200 dark:bg-zinc-700 rounded-full relative transition-colors peer-checked:bg-zinc-800 dark:peer-checked:bg-zinc-200 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-[14px] after:w-[14px] after:transition-all after:shadow-sm peer-checked:after:translate-x-4"></div>
+                          </label>
+                        </div>
+
+                        {/* Fields only when protection is ON */}
+                        {pwdModalHasPassword && (
+                          <div className="space-y-2.5 animate-in fade-in">
+
+                            {/* Current password (only if one already exists) */}
+                            {passwordModalCompany.hasPassword && passwordModalCompany.password && (
+                              <div>
+                                <label className="block text-[10px] text-zinc-500 mb-1">
+                                  Current Password <span className="text-rose-500">*</span>
+                                </label>
+                                <div className="relative">
+                                  <input
+                                    type={showModalCurrentPwd ? 'text' : 'password'}
+                                    placeholder="Enter current password"
+                                    value={pwdModalCurrentPassword}
+                                    onChange={(e) => setPwdModalCurrentPassword(e.target.value)}
+                                    className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded pl-2 pr-6 text-xs text-zinc-900 dark:text-white focus:outline-none"
+                                    autoComplete="current-password"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowModalCurrentPwd(v => !v)}
+                                    className="absolute right-1.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 cursor-pointer"
+                                    title={showModalCurrentPwd ? 'Hide password' : 'Show password'}
+                                  >
+                                    {showModalCurrentPwd ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* New Password */}
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-[10px] text-zinc-500 mb-1">New Password <span className="text-rose-500">*</span></label>
+                                <div className="relative">
+                                  <input
+                                    type={showModalNewPwd ? 'text' : 'password'}
+                                    placeholder="New password"
+                                    value={pwdModalNewPassword}
+                                    onChange={(e) => setPwdModalNewPassword(e.target.value)}
+                                    className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded pl-2 pr-6 text-xs text-zinc-900 dark:text-white focus:outline-none"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowModalNewPwd(v => !v)}
+                                    className="absolute right-1.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600"
+                                  >
+                                    {showModalNewPwd ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                                  </button>
+                                </div>
+                              </div>
+                              <div>
+                                <label className="block text-[10px] text-zinc-500 mb-1">Confirm <span className="text-rose-500">*</span></label>
+                                <input
+                                  type="password"
+                                  placeholder="Confirm password"
+                                  value={pwdModalConfirmPassword}
+                                  onChange={(e) => setPwdModalConfirmPassword(e.target.value)}
+                                  className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2 text-xs text-zinc-900 dark:text-white focus:outline-none"
+                                />
+                              </div>
+                            </div>
+
+                            {/* Hint */}
+                            <div>
+                              <label className="block text-[10px] text-zinc-500 mb-1">Password Hint (Optional)</label>
+                              <input
+                                type="text"
+                                placeholder="e.g. My cat's name"
+                                value={pwdModalHint}
+                                onChange={(e) => setPwdModalHint(e.target.value)}
+                                className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2 text-xs text-zinc-900 dark:text-white focus:outline-none"
+                              />
+                            </div>
+
+                            {/* Security Question */}
+                            <div>
+                              <label className="block text-[10px] text-zinc-500 mb-1">
+                                Security Question <span className="text-rose-500">*</span>
+                              </label>
+                              <select
+                                value={pwdModalSecurityQuestion}
+                                onChange={(e) => setPwdModalSecurityQuestion(e.target.value)}
+                                className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2 text-xs text-zinc-900 dark:text-white focus:outline-none"
+                              >
+                                {DEFAULT_SECURITY_QUESTIONS.map((q, idx) => (
+                                  <option key={idx} value={q}>{q}</option>
+                                ))}
+                              </select>
+                              {pwdModalSecurityQuestion === 'Write your own custom question...' && (
+                                <input
+                                  type="text"
+                                  placeholder="Type your custom security question"
+                                  value={pwdModalCustomQuestion}
+                                  onChange={(e) => setPwdModalCustomQuestion(e.target.value)}
+                                  className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2 text-xs text-zinc-900 dark:text-white focus:outline-none mt-1.5"
+                                />
+                              )}
+                            </div>
+
+                            {/* Security Answer */}
+                            <div>
+                              <div className="flex items-center justify-between mb-1">
+                                <label className="block text-[10px] text-zinc-500">
+                                  Security Answer{' '}
+                                  {Boolean(passwordModalCompany.securityAnswer) ? (
+                                    <span className="text-zinc-400 font-normal">(Leave blank to keep current)</span>
+                                  ) : (
+                                    <span className="text-rose-500">*</span>
+                                  )}
+                                </label>
+                                {Boolean(passwordModalCompany.securityAnswer) && (
+                                  <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-medium inline-flex items-center gap-0.5">
+                                    <Check className="w-2.5 h-2.5" /> Configured
+                                  </span>
+                                )}
+                              </div>
+                              <div className="relative">
+                                <input
+                                  type={showModalSecurityAnswer ? 'text' : 'password'}
+                                  placeholder={
+                                    passwordModalCompany.securityAnswer
+                                      ? '•••••••• (Enter new answer to update)'
+                                      : 'Answer used for password recovery'
+                                  }
+                                  value={pwdModalSecurityAnswer}
+                                  onChange={(e) => setPwdModalSecurityAnswer(e.target.value)}
+                                  className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded pl-2 pr-6 text-xs text-zinc-900 dark:text-white focus:outline-none"
+                                  autoComplete="off"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setShowModalSecurityAnswer(v => !v)}
+                                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 cursor-pointer"
+                                  title={showModalSecurityAnswer ? 'Hide answer' : 'Show answer'}
+                                >
+                                  {showModalSecurityAnswer ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                                </button>
+                              </div>
+                              <span className="text-[9px] text-zinc-400 mt-0.5 block">
+                                {passwordModalCompany.securityAnswer
+                                  ? 'Protected: stored securely and hidden from view to prevent unauthorized resets.'
+                                  : 'Required to verify your identity and reset your PIN if forgotten.'}
+                              </span>
+                            </div>
+
+                          </div>
+                        )}
+
+                        {/* Disable protection: verify current password before removing */}
+                        {!pwdModalHasPassword && passwordModalCompany.hasPassword && passwordModalCompany.password && (
+                          <div className="animate-in fade-in">
+                            <label className="block text-[10px] text-zinc-500 mb-1">
+                              Enter current password to disable protection <span className="text-rose-500">*</span>
+                            </label>
+                            <div className="relative">
+                              <input
+                                type={showModalCurrentPwd ? 'text' : 'password'}
+                                placeholder="Current password"
+                                value={pwdModalCurrentPassword}
+                                onChange={(e) => setPwdModalCurrentPassword(e.target.value)}
+                                className="w-full h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded pl-2 pr-6 text-xs text-zinc-900 dark:text-white focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setShowModalCurrentPwd(v => !v)}
+                                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 cursor-pointer"
+                                title={showModalCurrentPwd ? 'Hide password' : 'Show password'}
+                              >
+                                {showModalCurrentPwd ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                      </div>
+
+                      {/* Footer */}
+                      <div className="app-subtle-surface flex items-center justify-end gap-2 p-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setPasswordModalCompany(null)}
+                          className="px-3 py-1.5 rounded text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 text-xs font-medium transition cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          className="app-primary-btn px-3.5 py-1.5 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:opacity-90 rounded text-xs font-semibold shadow-xs transition active:scale-95 cursor-pointer"
+                        >
+                          {pwdModalHasPassword ? 'Save Password' : 'Remove Protection'}
+                        </button>
+                      </div>
+                    </form>
+
+                  </div>
+                </div>
+              )}
+
+              {/* Global Cloud Database Setup Modal */}
+              <GlobalCloudModal
+                isOpen={isCloudModalOpen}
+                onClose={() => setIsCloudModalOpen(false)}
+                localCompanies={companies}
+                onCompaniesSynced={handleCompaniesSynced}
+              />
+
+              {/* Global Legal & Help Modal (Terms of Service / Privacy Policy) */}
+              <LegalModal
+                isOpen={isLegalModalOpen}
+                onClose={() => setIsLegalModalOpen(false)}
+                initialTab={legalModalTab}
+              />
+
+            </div>
+            );
 };

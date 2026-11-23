@@ -28,7 +28,8 @@ import {
   History,
 } from 'lucide-react';
 import { TeamAuditModal } from './TeamAuditModal';
-import { TeamMember, TeamMemberRole, DEFAULT_SECURITY_QUESTIONS } from '../../types';
+import { CompanyTrashPage } from './CompanyTrashPage';
+import { CompanyAccount, TeamMember, TeamMemberRole, DEFAULT_SECURITY_QUESTIONS } from '../../types';
 import { 
   fetchTeamMembers, 
   saveTeamMemberToCloud, 
@@ -43,21 +44,32 @@ import {
 interface TeamMembersPageProps {
   onBack: () => void;
   currentUser: TeamMember | null;
+  trashedCompanies?: CompanyAccount[];
+  onRestoreCompany?: (companyId: string) => { success: boolean; error?: string };
+  onPermanentlyDeleteCompany?: (
+    companyId: string,
+    downloadBackup?: boolean
+  ) => { success: boolean; error?: string };
 }
 
 export const TeamMembersPage: React.FC<TeamMembersPageProps> = ({
   onBack,
   currentUser,
+  trashedCompanies = [],
+  onRestoreCompany,
+  onPermanentlyDeleteCompany,
 }) => {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const isInitialMount = useRef(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 15;
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
+  const [isTrashPageOpen, setIsTrashPageOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [viewMember, setViewMember] = useState<TeamMember | null>(null);
   const [mobileActionMember, setMobileActionMember] = useState<TeamMember | null>(null);
@@ -495,6 +507,28 @@ Password: ${createdCredentials.pass}`;
   const totalPages = Math.max(1, Math.ceil(filteredMembers.length / PAGE_SIZE));
   const pagedMembers = filteredMembers.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
+  if (isTrashPageOpen && currentUser?.role === 'Admin') {
+    return (
+      <CompanyTrashPage
+        trashedCompanies={trashedCompanies}
+        onBack={() => setIsTrashPageOpen(false)}
+        backLabel="Authorized Staff"
+        onRestoreCompany={onRestoreCompany}
+        onPermanentlyDeleteCompany={onPermanentlyDeleteCompany}
+      />
+    );
+  }
+
+  if (isAuditModalOpen && currentUser?.role === 'Admin') {
+    return (
+      <TeamAuditModal
+        isOpen={true}
+        onClose={() => setIsAuditModalOpen(false)}
+        currentUser={currentUser}
+      />
+    );
+  }
+
   return (
     <div className="app-shell-bg flex-1 flex flex-col min-h-0 w-full animate-in fade-in duration-150">
       
@@ -537,59 +571,133 @@ Password: ${createdCredentials.pass}`;
           </div>
         </div>
 
-        {/* Action Row: Search Filter + Refresh + Add Actions */}
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1 sm:w-64 sm:flex-initial">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+        {/* Action Row: Collapsible Mobile Search + Desktop Search + Actions */}
+        {isMobileSearchOpen ? (
+          <div className="relative w-full sm:hidden animate-in fade-in duration-150">
+            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
+              autoFocus
               placeholder="Filter staff by name or email..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="app-surface-card w-full h-10 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 focus:border-zinc-400 dark:focus:border-zinc-600 rounded-xl pl-9 pr-8 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none transition shadow-2xs"
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  setSearchQuery('');
+                  setIsMobileSearchOpen(false);
+                }
+              }}
+              className="app-surface-card w-full h-10 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 focus:border-zinc-400 dark:focus:border-zinc-600 rounded-xl pl-9 pr-9 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none transition shadow-2xs"
             />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer p-0.5"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => loadMembers(false)}
-            disabled={isLoading || isRefreshing}
-            className="app-surface-card h-10 w-10 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] hover:opacity-90 text-zinc-600 dark:text-zinc-300 transition flex items-center justify-center shrink-0 cursor-pointer shadow-2xs"
-            title="Refresh list"
-          >
-            <RefreshCw className={`w-4 h-4 ${isLoading || isRefreshing ? 'animate-spin' : ''}`} />
-          </button>
-
-          {currentUser?.role === 'Admin' && (
             <button
               type="button"
-              onClick={() => setIsAuditModalOpen(true)}
-              className="app-surface-card h-10 w-10 sm:w-auto px-0 sm:px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] hover:opacity-90 text-zinc-700 dark:text-zinc-200 font-medium text-xs transition inline-flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer whitespace-nowrap shrink-0"
-              title="All Companies Audit Trail"
+              onClick={() => {
+                setSearchQuery('');
+                setIsMobileSearchOpen(false);
+              }}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+              title="Close search"
+              aria-label="Close search"
             >
-              <History className="w-4 h-4 app-accent-text text-emerald-500" />
-              <span className="hidden sm:inline">Audit Trail</span>
+              <X className="w-3.5 h-3.5" />
             </button>
-          )}
+          </div>
+        ) : null}
 
-          <button
-            type="button"
-            onClick={handleOpenAdd}
-            className="app-primary-btn h-10 w-10 sm:w-auto px-0 sm:px-4 rounded-xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:opacity-90 font-medium text-xs transition inline-flex items-center justify-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0"
-            title="Add Member"
-          >
-            <Plus className="w-4 h-4" />
-            <span className="hidden sm:inline">Add Member</span>
-          </button>
+        <div className={`flex items-center justify-between gap-2 ${isMobileSearchOpen ? 'hidden sm:flex' : ''}`}>
+          {/* Left: Search & Refresh */}
+          <div className="flex items-center gap-2">
+            {/* Desktop inline search */}
+            <div className="relative hidden sm:block sm:w-64">
+              <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Filter staff by name or email..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="app-surface-card w-full h-10 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 focus:border-zinc-400 dark:focus:border-zinc-600 rounded-xl pl-9 pr-8 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none transition shadow-2xs"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer p-0.5"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Mobile search icon button */}
+            <button
+              type="button"
+              onClick={() => setIsMobileSearchOpen(true)}
+              className={`app-surface-card sm:hidden h-10 w-10 rounded-xl border bg-white dark:bg-[#121215] hover:opacity-90 transition flex items-center justify-center shrink-0 cursor-pointer shadow-2xs relative ${
+                searchQuery
+                  ? 'border-zinc-900 dark:border-zinc-100 text-zinc-900 dark:text-zinc-100'
+                  : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300'
+              }`}
+              title="Search staff"
+              aria-label="Search staff"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => loadMembers(false)}
+              disabled={isLoading || isRefreshing}
+              className="app-surface-card h-10 w-10 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] hover:opacity-90 text-zinc-600 dark:text-zinc-300 transition flex items-center justify-center shrink-0 cursor-pointer shadow-2xs"
+              title="Refresh list"
+            >
+              <RefreshCw className={`w-4 h-4 ${isLoading || isRefreshing ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+
+          {/* Right: Admin & Primary Actions */}
+          <div className="flex items-center gap-2">
+            {currentUser?.role === 'Admin' && (
+              <button
+                type="button"
+                onClick={() => setIsTrashPageOpen(true)}
+                className="app-surface-card h-10 w-10 sm:w-auto px-0 sm:px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] hover:opacity-90 text-zinc-700 dark:text-zinc-200 font-medium text-xs transition inline-flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer whitespace-nowrap shrink-0 relative"
+                title="Trash"
+                aria-label="Trash"
+              >
+                <Trash2 className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
+                <span className="hidden sm:inline">Trash</span>
+                {trashedCompanies.length > 0 && (
+                  <span className="sm:static absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-rose-500 sm:bg-zinc-100 sm:dark:bg-zinc-800 text-[10px] font-semibold tabular-nums text-white sm:text-zinc-700 sm:dark:text-zinc-300 ring-2 ring-[#fbfbfb] dark:ring-[#09090b] sm:ring-0">
+                    {trashedCompanies.length}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {currentUser?.role === 'Admin' && (
+              <button
+                type="button"
+                onClick={() => setIsAuditModalOpen(true)}
+                className="app-surface-card h-10 w-10 sm:w-auto px-0 sm:px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] hover:opacity-90 text-zinc-700 dark:text-zinc-200 font-medium text-xs transition inline-flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer whitespace-nowrap shrink-0"
+                title="All Companies Audit Trail"
+                aria-label="Audit Trail"
+              >
+                <History className="w-4 h-4 app-accent-text text-emerald-500" />
+                <span className="hidden sm:inline">Audit Trail</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleOpenAdd}
+              className="app-primary-btn h-10 w-10 sm:w-auto px-0 sm:px-4 rounded-xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:opacity-90 font-medium text-xs transition inline-flex items-center justify-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0"
+              title="Add Member"
+              aria-label="Add Member"
+            >
+              <Plus className="w-4 h-4" />
+              <span className="hidden sm:inline">Add Member</span>
+            </button>
+          </div>
         </div>
 
       </div>
@@ -1700,13 +1808,6 @@ Password: ${createdCredentials.pass}`;
         </div>,
         document.body
       )}
-
-      {/* Global Audit Trail Modal */}
-      <TeamAuditModal
-        isOpen={isAuditModalOpen}
-        onClose={() => setIsAuditModalOpen(false)}
-        currentUser={currentUser}
-      />
 
     </div>
   );

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { AlertTriangle, Save, Smartphone, Lock, Fingerprint, WifiOff, RefreshCw, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, Save, Smartphone, Lock, Fingerprint, WifiOff, RefreshCw, ShieldAlert, ArrowRight } from 'lucide-react';
 import { usePayrollStore } from './store/usePayrollStore';
 import { DesktopTitleBar } from './components/layout/DesktopTitleBar';
 import { SidebarNav } from './components/layout/SidebarNav';
@@ -23,14 +23,14 @@ import { AndroidDeviceFrame } from './components/mobile/AndroidDeviceFrame';
 import { UserProfilePage } from './components/profile/UserProfilePage';
 import { applyAppThemeToDocument } from './constants/appThemes';
 import { Capacitor } from '@capacitor/core';
-import { 
-  getActiveTeamMember, 
-  setActiveTeamMember, 
-  saveCloudConfig, 
-  leavePresenceChannel, 
-  joinPresenceChannel, 
-  fetchCompaniesFromSupabase, 
-  getSupabaseClient, 
+import {
+  getActiveTeamMember,
+  setActiveTeamMember,
+  saveCloudConfig,
+  leavePresenceChannel,
+  joinPresenceChannel,
+  fetchCompaniesFromSupabase,
+  getSupabaseClient,
   subscribeToMemberUpdates,
   getInactivityLockMinutes,
   setStandaloneOfflineMode,
@@ -61,7 +61,15 @@ export const App: React.FC = () => {
   const [lockPinAttempt, setLockPinAttempt] = useState('');
   const [lockError, setLockError] = useState<string | null>(null);
   const [isBiometricTesting, setIsBiometricTesting] = useState(false);
+  const [lockClock, setLockClock] = useState<Date>(() => new Date());
   const lastActivityRef = useRef(Date.now());
+
+  useEffect(() => {
+    if (!isScreenLocked) return;
+    setLockClock(new Date());
+    const id = setInterval(() => setLockClock(new Date()), 15000);
+    return () => clearInterval(id);
+  }, [isScreenLocked]);
 
   useEffect(() => {
     const checkAndLockIfExpired = () => {
@@ -193,7 +201,7 @@ export const App: React.FC = () => {
     }).catch(() => {
       // Offline on startup — skip presence, will try again on reconnect
     });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authenticatedMember?.id]);
 
   // ─── Instant role / deactivation enforcement ────────────────────────────────
@@ -255,7 +263,7 @@ export const App: React.FC = () => {
             joinedAt: new Date().toISOString(),
             lastSeenAt: new Date().toISOString(),
           });
-        }).catch(() => {});
+        }).catch(() => { });
       }
     };
 
@@ -325,7 +333,7 @@ export const App: React.FC = () => {
         client.removeChannel(pgChannel);
       }
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authenticatedMember?.id]);
 
   const handleUpdateCurrentUser = (updated: TeamMember) => {
@@ -337,6 +345,7 @@ export const App: React.FC = () => {
   const {
     state,
     companies,
+    trashedCompanies,
     activeCompanyId,
     setCompaniesList,
     selectCompany,
@@ -344,6 +353,8 @@ export const App: React.FC = () => {
     createCompany,
     updateCompanyAccount,
     deleteCompany,
+    restoreCompany,
+    permanentlyDeleteCompany,
     monthLabel,
     activeEmployees,
     currentPayrollItems,
@@ -467,9 +478,9 @@ export const App: React.FC = () => {
   const [unsavedSettingsInfo, setUnsavedSettingsInfo] = useState<DirtyStateInfo | null>(null);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('branding');
 
-  const isLocalUser = 
-    authenticatedMember?.id === 'local_offline_operator' || 
-    isStandaloneOfflineMode() || 
+  const isLocalUser =
+    authenticatedMember?.id === 'local_offline_operator' ||
+    isStandaloneOfflineMode() ||
     !getSavedCloudConfig().isEnabled;
 
   useEffect(() => {
@@ -491,9 +502,9 @@ export const App: React.FC = () => {
       return;
     }
 
-    const isSettingsActive = 
-      state.activeView === 'settings' || 
-      state.activeView === 'variables' || 
+    const isSettingsActive =
+      state.activeView === 'settings' ||
+      state.activeView === 'variables' ||
       state.activeView === 'excel';
 
     if (isSettingsActive && unsavedSettingsInfo?.isDirty) {
@@ -562,7 +573,7 @@ export const App: React.FC = () => {
       const next = !prev;
       try {
         localStorage.setItem('payroll_pro_mobile_simulator', String(next));
-      } catch {}
+      } catch { }
       return next;
     });
   };
@@ -595,42 +606,141 @@ export const App: React.FC = () => {
     return staffGate;
   }
 
+  // Shared Full-Screen Frosted Glass Lock Overlay (applies across Account Picker, Mobile & Desktop)
+  const lockScreenOverlay = isScreenLocked && authenticatedMember ? (
+    <div className={`fixed inset-0 z-[9999] bg-white/60 dark:bg-zinc-950/75 backdrop-blur-3xl backdrop-saturate-150 flex flex-col items-center justify-between px-6 py-10 sm:py-14 select-none animate-in fade-in duration-300 ${isDarkTheme ? 'dark' : ''}`}>
+      {/* Top: OS-Style Minimalist Clock & Date */}
+      <div className="text-center pt-2 sm:pt-4">
+        <div className="text-5xl sm:text-6xl font-extralight tracking-tight tabular-nums text-zinc-900/90 dark:text-white/95 leading-none">
+          {lockClock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+        </div>
+        <p className="text-xs sm:text-sm font-medium text-zinc-500 dark:text-zinc-400 mt-2 tracking-wide">
+          {lockClock.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}
+        </p>
+      </div>
+
+      {/* Center: Borderless Identity & Unlock Controls Floating Directly on Glass */}
+      <div className="w-full max-w-[300px] flex flex-col items-center text-center gap-5 my-auto">
+        <div className="flex flex-col items-center gap-3">
+          <div className="relative">
+            <div className="w-20 h-20 rounded-full bg-zinc-900/[0.06] dark:bg-white/[0.08] border border-zinc-900/10 dark:border-white/15 text-zinc-900 dark:text-white font-semibold text-2xl flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.7)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]">
+              {(authenticatedMember.name || 'U').charAt(0).toUpperCase()}
+            </div>
+            <div className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-white/90 dark:bg-zinc-900/90 border border-zinc-200/80 dark:border-white/15 flex items-center justify-center shadow-xs">
+              <Lock className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-200" />
+            </div>
+          </div>
+
+          <div className="min-w-0">
+            <h3 className="text-lg font-semibold text-zinc-900 dark:text-white tracking-tight truncate">
+              {authenticatedMember.name}
+            </h3>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+              {authenticatedMember.role}
+            </p>
+          </div>
+        </div>
+
+        {lockError && (
+          <p className="text-xs text-rose-600 dark:text-rose-400 font-medium animate-in fade-in -my-1">
+            {lockError}
+          </p>
+        )}
+
+        <form onSubmit={handleUnlockScreen} className="w-full flex items-center gap-2">
+          <div className="relative flex-1">
+            <input
+              type="password"
+              autoFocus
+              placeholder="PIN or Password"
+              value={lockPinAttempt}
+              onChange={(e) => setLockPinAttempt(e.target.value)}
+              className="w-full h-11 rounded-full bg-zinc-900/[0.06] hover:bg-zinc-900/[0.09] focus:bg-white/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.11] dark:focus:bg-white/[0.13] border border-zinc-900/10 focus:border-zinc-900/25 dark:border-white/12 dark:focus:border-white/30 pl-5 pr-11 text-sm text-zinc-900 dark:text-white placeholder:text-zinc-500/70 dark:placeholder:text-zinc-400/70 placeholder:text-xs focus:outline-none transition"
+            />
+            <button
+              type="submit"
+              disabled={!lockPinAttempt}
+              title="Unlock"
+              aria-label="Unlock"
+              className="app-primary-btn absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-100 dark:text-zinc-950 flex items-center justify-center transition cursor-pointer disabled:opacity-25 disabled:cursor-not-allowed active:scale-95"
+            >
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          {authenticatedMember.biometricEnabled && (
+            <button
+              type="button"
+              onClick={handleBiometricUnlock}
+              disabled={isBiometricTesting}
+              title="Unlock with Biometric Passkey"
+              aria-label="Unlock with Biometric Passkey"
+              className="w-11 h-11 rounded-full bg-zinc-900/[0.06] hover:bg-zinc-900/[0.11] dark:bg-white/[0.08] dark:hover:bg-white/[0.14] text-zinc-700 dark:text-zinc-200 border border-zinc-900/10 dark:border-white/12 flex items-center justify-center cursor-pointer transition shrink-0 active:scale-95"
+            >
+              <Fingerprint className="w-4 h-4" />
+            </button>
+          )}
+        </form>
+      </div>
+
+      {/* Bottom: Subtle Sign Out */}
+      <div className="pb-1">
+        <button
+          type="button"
+          onClick={() => {
+            setIsScreenLocked(false);
+            handleSignOut();
+          }}
+          className="px-4 py-2 rounded-full text-xs text-zinc-500 hover:text-zinc-900 hover:bg-zinc-900/[0.05] dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/[0.08] transition cursor-pointer font-medium"
+        >
+          Sign Out
+        </button>
+      </div>
+    </div>
+  ) : null;
+
   // If no company workspace is active, display the Account Picker
   if (!activeCompanyId) {
     const accountPicker = (
-      <WindowsAccountPicker
-        companies={companies}
-        initialCompanyId={initialLockedCompanyId}
-        canGoBack={Boolean(previousActiveCompanyId)}
-        onBackToPrevious={handleBackToPrevious}
-        onClearInitialCompany={() => {
-          setInitialLockedCompanyId(null);
-          setPreviousActiveCompanyId(null);
-          setPreviousActiveView(null);
-        }}
-        onSelectCompany={async (companyId, passwordAttempt) => {
-          const res = await selectCompany(companyId, passwordAttempt);
-          if (res.success) {
+      <>
+        <WindowsAccountPicker
+          companies={companies}
+          trashedCompanies={trashedCompanies}
+          initialCompanyId={initialLockedCompanyId}
+          canGoBack={Boolean(previousActiveCompanyId)}
+          onBackToPrevious={handleBackToPrevious}
+          onClearInitialCompany={() => {
             setInitialLockedCompanyId(null);
             setPreviousActiveCompanyId(null);
             setPreviousActiveView(null);
-          }
-          return res;
-        }}
-        onCreateCompany={createCompany}
-        onUpdateCompany={updateCompanyAccount}
-        onDeleteCompany={deleteCompany}
-        isDarkTheme={isDarkTheme}
-        onToggleTheme={toggleTheme}
-        onCompaniesSynced={setCompaniesList}
-        currentUser={authenticatedMember}
-        onUpdateCurrentUser={handleUpdateCurrentUser}
-        onSignOut={handleSignOut}
-        onDisconnectServer={handleDisconnectServer}
-        isMobileView={isMobileViewport || isSimulatorMode}
-        isSimulatorMode={isSimulatorMode}
-        onToggleSimulator={(!isElectron && !isNativeApp) ? toggleSimulatorMode : undefined}
-      />
+          }}
+          onSelectCompany={async (companyId, passwordAttempt) => {
+            const res = await selectCompany(companyId, passwordAttempt);
+            if (res.success) {
+              setInitialLockedCompanyId(null);
+              setPreviousActiveCompanyId(null);
+              setPreviousActiveView(null);
+            }
+            return res;
+          }}
+          onCreateCompany={createCompany}
+          onUpdateCompany={updateCompanyAccount}
+          onDeleteCompany={deleteCompany}
+          onRestoreCompany={restoreCompany}
+          onPermanentlyDeleteCompany={permanentlyDeleteCompany}
+          isDarkTheme={isDarkTheme}
+          onToggleTheme={toggleTheme}
+          onCompaniesSynced={setCompaniesList}
+          currentUser={authenticatedMember}
+          onUpdateCurrentUser={handleUpdateCurrentUser}
+          onSignOut={handleSignOut}
+          onDisconnectServer={handleDisconnectServer}
+          isMobileView={isMobileViewport || isSimulatorMode}
+          isSimulatorMode={isSimulatorMode}
+          onToggleSimulator={(!isElectron && !isNativeApp) ? toggleSimulatorMode : undefined}
+        />
+        {lockScreenOverlay}
+      </>
     );
 
     if (isSimulatorMode) {
@@ -766,14 +876,14 @@ export const App: React.FC = () => {
           onTogglePhoneFrame={toggleSimulatorMode}
         />
 
-
+        {lockScreenOverlay}
       </div>
     );
   }
 
   return (
     <div className={`app-shell-bg h-screen w-screen flex flex-col overflow-hidden bg-[#fbfbfb] dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 font-sans ${isDarkTheme ? 'dark' : ''}`}>
-      
+
 
 
       {/* Desktop Native Title Bar with Menu Bar */}
@@ -781,7 +891,7 @@ export const App: React.FC = () => {
         fallback={
           <header className="no-print h-9 bg-white dark:bg-[#09090b] border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between px-3 text-xs shrink-0">
             <span className="font-semibold text-zinc-900 dark:text-zinc-100">Payroll Pro</span>
-            <button 
+            <button
               type="button"
               onClick={() => window.location.reload()}
               className="text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 underline cursor-pointer"
@@ -863,7 +973,7 @@ export const App: React.FC = () => {
 
       {/* Main Window Body (Sidebar + Content) */}
       <div className="flex-1 flex overflow-hidden">
-        
+
         {/* Minimalist Sidebar Navigation — hidden on full-page profile view */}
         {state.activeView !== 'profile' && (
           <SidebarNav
@@ -882,15 +992,14 @@ export const App: React.FC = () => {
 
         {/* Viewport Content Area wrapped with Error Boundary */}
         <ErrorBoundary onResetView={() => setActiveView('dashboard')}>
-          <main 
-            key={refreshTick} 
-            className={`app-shell-bg flex-1 ${
-              state.activeView === 'analytics'
-                ? 'flex flex-col overflow-hidden bg-[#fbfbfb] dark:bg-[#09090b]'
-                : state.activeView === 'profile'
+          <main
+            key={refreshTick}
+            className={`app-shell-bg flex-1 ${state.activeView === 'analytics'
+              ? 'flex flex-col overflow-hidden bg-[#fbfbfb] dark:bg-[#09090b]'
+              : state.activeView === 'profile'
                 ? 'flex flex-col overflow-hidden bg-[#fbfbfb] dark:bg-[#09090b]'
                 : 'overflow-auto px-6 pb-6 pt-0 md:px-8 md:pb-8 md:pt-0 bg-[#fbfbfb] dark:bg-[#09090b]'
-            }`}
+              }`}
           >
             {state.activeView === 'profile' && !isLocalUser ? (
               <UserProfilePage
@@ -1087,72 +1196,72 @@ export const App: React.FC = () => {
                   />
                 )}
 
-              {(state.activeView === 'settings' || state.activeView === 'variables' || state.activeView === 'excel') && (
-                isAdmin ? (
-                  <SettingsView
-                    initialTab={
-                      state.activeView === 'variables' ? 'tax' :
-                      state.activeView === 'excel' ? 'excel' :
-                      settingsInitialTab
-                    }
-                    company={state.company}
-                    onUpdateCompany={updateCompanyProfile}
-                    payrollVariables={state.payrollVariables}
-                    payeTaxVariables={state.payeTaxVariables}
-                    onUpdatePayrollVariables={updatePayrollVariables}
-                    onUpdatePayeTaxVariables={updatePayeTaxVariables}
-                    departments={state.departments}
-                    onAddDepartment={addDepartment}
-                    onUpdateDepartment={updateDepartment}
-                    onDeleteDepartment={deleteDepartment}
-                    employees={state.employees}
-                    payrollItems={currentPayrollItems}
-                    monthLabel={monthLabel}
-                    selectedMonth={state.selectedMonth}
-                    year={state.selectedYear}
-                    activeSnapshot={activeSnapshot}
-                    snapshots={state.snapshots}
-                    snapshotsCount={state.snapshots.length}
-                    loans={state.loans || []}
-                    contributions={employeeContributions}
-                    payouts={contributionPayouts}
-                    contributionSchemes={contributionSchemes}
-                    onSaveContributionScheme={saveContributionScheme}
-                    onDeleteContributionScheme={deleteContributionScheme}
-                    absences={employeeAbsences || []}
-                    payslipDesign={state.payslipDesign}
-                    onImportEmployees={importEmployees}
-                    onResetAllData={resetAllData}
-                    onNavigate={handleRequestNavigate}
-                    onRegisterDirtyState={setUnsavedSettingsInfo}
-                    onRefreshData={handleSoftReload}
-                    currentUser={effectiveMember}
-                    emailSettings={emailSettings}
-                    onUpdateEmailSettings={updateEmailSettings}
-                    whatsappSettings={whatsappSettings}
-                    onUpdateWhatsAppSettings={updateWhatsAppSettings}
-                    isReadOnly={isCloudOffline}
-                  />
-                ) : (
-                  <div className="p-8 text-center bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-3 max-w-md mx-auto my-12">
-                    <ShieldAlert className="w-10 h-10 text-rose-500 mx-auto" />
-                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Access Restricted</h3>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                      Only company administrators have permission to access System Settings and Email Delivery configuration.
-                    </p>
-                    <button
-                      onClick={() => handleRequestNavigate('dashboard')}
-                      className="px-4 py-2 rounded-md text-xs font-medium bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 cursor-pointer"
-                    >
-                      Return to Dashboard
-                    </button>
-                  </div>
-                )
-              )}
-            </div>
-          )}
-        </main>
-      </ErrorBoundary>
+                {(state.activeView === 'settings' || state.activeView === 'variables' || state.activeView === 'excel') && (
+                  isAdmin ? (
+                    <SettingsView
+                      initialTab={
+                        state.activeView === 'variables' ? 'tax' :
+                          state.activeView === 'excel' ? 'excel' :
+                            settingsInitialTab
+                      }
+                      company={state.company}
+                      onUpdateCompany={updateCompanyProfile}
+                      payrollVariables={state.payrollVariables}
+                      payeTaxVariables={state.payeTaxVariables}
+                      onUpdatePayrollVariables={updatePayrollVariables}
+                      onUpdatePayeTaxVariables={updatePayeTaxVariables}
+                      departments={state.departments}
+                      onAddDepartment={addDepartment}
+                      onUpdateDepartment={updateDepartment}
+                      onDeleteDepartment={deleteDepartment}
+                      employees={state.employees}
+                      payrollItems={currentPayrollItems}
+                      monthLabel={monthLabel}
+                      selectedMonth={state.selectedMonth}
+                      year={state.selectedYear}
+                      activeSnapshot={activeSnapshot}
+                      snapshots={state.snapshots}
+                      snapshotsCount={state.snapshots.length}
+                      loans={state.loans || []}
+                      contributions={employeeContributions}
+                      payouts={contributionPayouts}
+                      contributionSchemes={contributionSchemes}
+                      onSaveContributionScheme={saveContributionScheme}
+                      onDeleteContributionScheme={deleteContributionScheme}
+                      absences={employeeAbsences || []}
+                      payslipDesign={state.payslipDesign}
+                      onImportEmployees={importEmployees}
+                      onResetAllData={resetAllData}
+                      onNavigate={handleRequestNavigate}
+                      onRegisterDirtyState={setUnsavedSettingsInfo}
+                      onRefreshData={handleSoftReload}
+                      currentUser={effectiveMember}
+                      emailSettings={emailSettings}
+                      onUpdateEmailSettings={updateEmailSettings}
+                      whatsappSettings={whatsappSettings}
+                      onUpdateWhatsAppSettings={updateWhatsAppSettings}
+                      isReadOnly={isCloudOffline}
+                    />
+                  ) : (
+                    <div className="p-8 text-center bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-3 max-w-md mx-auto my-12">
+                      <ShieldAlert className="w-10 h-10 text-rose-500 mx-auto" />
+                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Access Restricted</h3>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                        Only company administrators have permission to access System Settings and Email Delivery configuration.
+                      </p>
+                      <button
+                        onClick={() => handleRequestNavigate('dashboard')}
+                        className="px-4 py-2 rounded-md text-xs font-medium bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 cursor-pointer"
+                      >
+                        Return to Dashboard
+                      </button>
+                    </div>
+                  )
+                )}
+              </div>
+            )}
+          </main>
+        </ErrorBoundary>
 
       </div>
 
@@ -1184,91 +1293,7 @@ export const App: React.FC = () => {
       )}
 
       {/* ================= INACTIVITY WORKSTATION LOCK OVERLAY ================= */}
-      {isScreenLocked && authenticatedMember && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 select-none animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 sm:p-8 max-w-sm w-full shadow-2xl text-center space-y-5">
-            <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 flex items-center justify-center mx-auto shadow-inner">
-              <Lock className="w-6 h-6 text-amber-500" />
-            </div>
-
-            <div className="space-y-1">
-              <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-                Workstation Locked
-              </h3>
-              <p className="text-xs text-zinc-400">
-                Screen locked due to inactivity. Enter your PIN or password to resume.
-              </p>
-            </div>
-
-            {/* User Badge */}
-            <div className="flex items-center justify-center gap-2.5 py-2 px-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-100 dark:border-zinc-800">
-              <div className="w-7 h-7 rounded-full bg-emerald-600 text-white font-bold text-xs flex items-center justify-center">
-                {(authenticatedMember.name || 'U').charAt(0).toUpperCase()}
-              </div>
-              <div className="text-left min-w-0">
-                <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                  {authenticatedMember.name}
-                </p>
-                <p className="text-[10px] text-zinc-400 truncate">
-                  {authenticatedMember.role}
-                </p>
-              </div>
-            </div>
-
-            {lockError && (
-              <p className="text-xs text-rose-500 font-medium animate-in fade-in">
-                {lockError}
-              </p>
-            )}
-
-            <form onSubmit={handleUnlockScreen} className="space-y-3">
-              <input
-                type="password"
-                autoFocus
-                placeholder="Enter 4-digit PIN or password"
-                value={lockPinAttempt}
-                onChange={(e) => setLockPinAttempt(e.target.value)}
-                className="w-full h-11 text-center font-mono text-base font-bold tracking-widest bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 focus:outline-none focus:border-zinc-500 dark:focus:border-zinc-400 transition"
-              />
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="submit"
-                  disabled={!lockPinAttempt}
-                  className="flex-1 h-10 bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white rounded-xl text-xs font-semibold transition cursor-pointer disabled:opacity-40"
-                >
-                  Unlock Workstation
-                </button>
-
-                {authenticatedMember.biometricEnabled && (
-                  <button
-                    type="button"
-                    onClick={handleBiometricUnlock}
-                    disabled={isBiometricTesting}
-                    title="Unlock with Biometric Passkey"
-                    className="w-10 h-10 bg-violet-50 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400 border border-violet-200 dark:border-violet-800 rounded-xl flex items-center justify-center cursor-pointer hover:bg-violet-100 transition shrink-0"
-                  >
-                    <Fingerprint className="w-5 h-5" />
-                  </button>
-                )}
-              </div>
-            </form>
-
-            <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsScreenLocked(false);
-                  handleSignOut();
-                }}
-                className="text-xs text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer font-medium"
-              >
-                Sign Out
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {lockScreenOverlay}
 
       {/* Floating In-App Update Notification Banner */}
       <AppUpdateBanner />
