@@ -11,6 +11,7 @@ import {
   Printer,
   Calendar,
   Filter,
+  ChevronUp,
   ChevronDown,
   Users,
   CheckCircle2,
@@ -168,6 +169,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
   // ================= CONTRIBUTIONS & WELFARE TAB STATE =================
   const [contribScope, setContribScope] = useState<string>('ALL'); // 'ALL' or employeeId
+  const [contribSchemeFilter, setContribSchemeFilter] = useState<string>('ALL'); // 'ALL' or schemeName
   const [contribTimeframe, setContribTimeframe] = useState<'month' | 'year' | 'all'>('month');
   const [contribYear, setContribYear] = useState<number>(() => initialYear || new Date().getFullYear());
   const [contribMonthKey, setContribMonthKey] = useState<string>(() => initialSelectedMonth || (MONTHS[new Date().getMonth()]?.key || 'oct'));
@@ -175,6 +177,21 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const [contribPage, setContribPage] = useState(1);
   const [contribPageSize, setContribPageSize] = useState(10);
   const [isPrintStatementModalOpen, setIsPrintStatementModalOpen] = useState(false);
+
+  type ContribReportSortKey = 'code' | 'name' | 'department' | 'scheme' | 'gross' | 'amount' | 'percent' | 'months' | 'deducted' | 'disbursed' | 'net' | 'balance';
+  const [contribSortKey, setContribSortKey] = useState<ContribReportSortKey>('code');
+  const [contribSortDir, setContribSortDir] = useState<'asc' | 'desc'>('asc');
+
+  const handleContribSort = (key: ContribReportSortKey) => {
+    setContribPage(1);
+    if (contribSortKey === key) {
+      setContribSortDir(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setContribSortKey(key);
+      const numericKeys: ContribReportSortKey[] = ['gross', 'amount', 'percent', 'months', 'deducted', 'disbursed', 'net', 'balance'];
+      setContribSortDir(numericKeys.includes(key) ? 'desc' : 'asc');
+    }
+  };
 
   // Sync with main toolbar
   useEffect(() => {
@@ -193,7 +210,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
   useEffect(() => {
     setContribPage(1);
-  }, [contribScope, contribTimeframe, contribYear, contribMonthKey, contribSearchQuery]);
+  }, [contribScope, contribSchemeFilter, contribTimeframe, contribYear, contribMonthKey, contribSearchQuery]);
 
   // ================= ABSENCES & ATTENDANCE REPORT TAB STATE =================
   const [absenceScope, setAbsenceScope] = useState<string>('ALL'); // 'ALL' or employeeId
@@ -380,39 +397,97 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
   const schemeNameFallback = schemes[0]?.name || 'Staff Welfare Fund';
 
-  // Employee cumulative ledgers (all-time)
+  const effectiveContribSchemes = useMemo(() => {
+    const names = new Set<string>();
+    (schemes || []).forEach(s => { if (s.name?.trim()) names.add(s.name.trim()); });
+    (contributions || []).forEach(c => { if (c.schemeName?.trim()) names.add(c.schemeName.trim()); });
+    (payouts || []).forEach(p => { if (p.schemeName?.trim()) names.add(p.schemeName.trim()); });
+    return Array.from(names);
+  }, [schemes, contributions, payouts]);
+
+  const filteredContribsByScheme = useMemo(() => {
+    if (contribSchemeFilter === 'ALL') return contributions || [];
+    return (contributions || []).filter(c => (c.schemeName?.trim() || schemeNameFallback) === contribSchemeFilter);
+  }, [contributions, contribSchemeFilter, schemeNameFallback]);
+
+  const filteredPayoutsByScheme = useMemo(() => {
+    if (contribSchemeFilter === 'ALL') return payouts || [];
+    return (payouts || []).filter(p => (p.schemeName?.trim() || schemeNameFallback) === contribSchemeFilter);
+  }, [payouts, contribSchemeFilter, schemeNameFallback]);
+
+  // Per-(Employee, Scheme) cumulative ledgers (all-time, filtered by contribSchemeFilter)
   const employeeContribSummaries = useMemo(() => {
-    return employees.map(emp => {
-      const empContribs = (contributions || []).filter(c => c.employeeId === emp.id);
-      const empPayouts = (payouts || []).filter(p => p.employeeId === emp.id);
+    const empMap = new Map<string, Employee>();
+    employees.forEach(e => {
+      if (selectedDept !== 'ALL' && (e.department || 'GENERAL') !== selectedDept) return;
+      if (selectedEmpType !== 'ALL' && (e.employmentType || 'Full-Time') !== selectedEmpType) return;
+      empMap.set(e.id, e);
+    });
+
+    const pairMap = new Map<string, { employeeId: string; schemeName: string }>();
+    filteredContribsByScheme.forEach(c => {
+      const sName = c.schemeName?.trim() || schemeNameFallback;
+      const key = `${c.employeeId}::${sName}`;
+      if (!pairMap.has(key)) pairMap.set(key, { employeeId: c.employeeId, schemeName: sName });
+    });
+    filteredPayoutsByScheme.forEach(p => {
+      const sName = p.schemeName?.trim() || schemeNameFallback;
+      const key = `${p.employeeId}::${sName}`;
+      if (!pairMap.has(key)) pairMap.set(key, { employeeId: p.employeeId, schemeName: sName });
+    });
+
+    const list: Array<{
+      rowKey: string;
+      emp: Employee;
+      schemeName: string;
+      totalContributed: number;
+      totalDisbursed: number;
+      currentBalance: number;
+      activeThisMonth: boolean;
+      activeThisYear: boolean;
+    }> = [];
+
+    pairMap.forEach(({ employeeId, schemeName }, rowKey) => {
+      const emp = empMap.get(employeeId);
+      if (!emp) return;
+      const empContribs = filteredContribsByScheme.filter(
+        c => c.employeeId === employeeId && (c.schemeName?.trim() || schemeNameFallback) === schemeName
+      );
+      const empPayouts = filteredPayoutsByScheme.filter(
+        p => p.employeeId === employeeId && (p.schemeName?.trim() || schemeNameFallback) === schemeName
+      );
 
       const totalContributed = empContribs.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
       const totalDisbursed = empPayouts.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
       const currentBalance = totalContributed - totalDisbursed;
 
-      return {
+      list.push({
+        rowKey,
         emp,
+        schemeName,
         totalContributed,
         totalDisbursed,
         currentBalance,
         activeThisMonth: empContribs.some(c => c.periodKey === `${contribYear}-${contribMonthKey}` && c.amount > 0),
         activeThisYear: empContribs.some(c => c.periodKey.startsWith(`${contribYear}-`) && c.amount > 0),
-      };
+      });
     });
-  }, [employees, contributions, payouts, contribYear, contribMonthKey]);
+
+    return list;
+  }, [employees, selectedDept, selectedEmpType, filteredContribsByScheme, filteredPayoutsByScheme, contribYear, contribMonthKey, schemeNameFallback]);
 
   const selectedContribEmployee = useMemo(() => {
     if (contribScope === 'ALL') return null;
     return employees.find(e => e.id === contribScope) || null;
   }, [employees, contribScope]);
 
-  // Single Employee Statement Data
+  // Single Employee Statement Data (respects contribSchemeFilter)
   const employeeStatementData = useMemo(() => {
     if (!selectedContribEmployee) return { lines: [], totalInflow: 0, totalOutflow: 0, netBalance: 0, allTimeBalance: 0 };
 
     const empId = selectedContribEmployee.id;
-    const empContribs = (contributions || []).filter(c => c.employeeId === empId);
-    const empPayouts = (payouts || []).filter(p => p.employeeId === empId);
+    const empContribs = filteredContribsByScheme.filter(c => c.employeeId === empId);
+    const empPayouts = filteredPayoutsByScheme.filter(p => p.employeeId === empId);
 
     interface RawEvent {
       id: string;
@@ -539,41 +614,102 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       netBalance,
       allTimeBalance,
     };
-  }, [selectedContribEmployee, contributions, payouts, contribTimeframe, contribYear, contribMonthKey, schemeNameFallback]);
+  }, [selectedContribEmployee, filteredContribsByScheme, filteredPayoutsByScheme, contribTimeframe, contribYear, contribMonthKey, schemeNameFallback]);
 
-  // All Staff Contribution Schedule Data
+  // All Staff Contribution Schedule Data (multi-scheme aware + sortable)
   const allStaffContribData = useMemo(() => {
     const q = contribSearchQuery.toLowerCase().trim();
+    const empMap = new Map<string, Employee>();
+    employees.forEach(e => {
+      if (selectedDept !== 'ALL' && (e.department || 'GENERAL') !== selectedDept) return;
+      if (selectedEmpType !== 'ALL' && (e.employmentType || 'Full-Time') !== selectedEmpType) return;
+      empMap.set(e.id, e);
+    });
+    const summaryMap = new Map<string, typeof employeeContribSummaries[number]>();
+    employeeContribSummaries.forEach(s => summaryMap.set(s.rowKey, s));
+
+    const dir = contribSortDir === 'asc' ? 1 : -1;
+    const sortRows = <T extends Record<string, any>>(list: T[]): T[] => {
+      return [...list].sort((a, b) => {
+        let cmp = 0;
+        switch (contribSortKey) {
+          case 'code':
+            cmp = (a.emp.code || '').localeCompare(b.emp.code || '', undefined, { numeric: true });
+            break;
+          case 'name':
+            cmp = `${a.emp.firstName} ${a.emp.lastName}`.localeCompare(`${b.emp.firstName} ${b.emp.lastName}`);
+            break;
+          case 'department':
+            cmp = (a.emp.department || '').localeCompare(b.emp.department || '');
+            break;
+          case 'scheme':
+            cmp = (a.schemeName || '').localeCompare(b.schemeName || '');
+            break;
+          case 'gross':
+            cmp = (Number(a.emp.monthlyGross) || 0) - (Number(b.emp.monthlyGross) || 0);
+            break;
+          case 'amount':
+            cmp = (Number(a.amount) || 0) - (Number(b.amount) || 0);
+            break;
+          case 'percent':
+            cmp = (Number(a.percentGross) || 0) - (Number(b.percentGross) || 0);
+            break;
+          case 'months':
+            cmp = (Number(a.monthsCount) || 0) - (Number(b.monthsCount) || 0);
+            break;
+          case 'deducted':
+            cmp = (Number(a.totalYearContrib ?? a.totalContributed) || 0) - (Number(b.totalYearContrib ?? b.totalContributed) || 0);
+            break;
+          case 'disbursed':
+            cmp = (Number(a.totalYearPayouts ?? a.totalDisbursed) || 0) - (Number(b.totalYearPayouts ?? b.totalDisbursed) || 0);
+            break;
+          case 'net':
+            cmp = (Number(a.netYearSavings) || 0) - (Number(b.netYearSavings) || 0);
+            break;
+          case 'balance':
+            cmp = (Number(a.currentBalance) || 0) - (Number(b.currentBalance) || 0);
+            break;
+        }
+        if (cmp !== 0) return cmp * dir;
+        return (a.emp.code || '').localeCompare(b.emp.code || '', undefined, { numeric: true });
+      });
+    };
 
     if (contribTimeframe === 'month') {
       const currentPeriodKey = `${contribYear}-${contribMonthKey}`;
-      const rows = employees
-        .map(emp => {
-          const contrib = (contributions || []).find(c => c.employeeId === emp.id && c.periodKey === currentPeriodKey);
-          const amount = Number(contrib?.amount) || 0;
-          const summary = employeeContribSummaries.find(s => s.emp.id === emp.id);
+      const rawRows = filteredContribsByScheme
+        .filter(c => c.periodKey === currentPeriodKey && (Number(c.amount) || 0) > 0)
+        .map(contrib => {
+          const emp = empMap.get(contrib.employeeId);
+          if (!emp) return null;
+          const amount = Number(contrib.amount) || 0;
+          const schemeName = contrib.schemeName?.trim() || schemeNameFallback;
+          const summary = summaryMap.get(`${emp.id}::${schemeName}`);
           return {
+            rowKey: contrib.id,
             emp,
             contrib,
             amount,
-            schemeName: contrib?.schemeName || schemeNameFallback,
+            schemeName,
             currentBalance: summary?.currentBalance || 0,
             percentGross: emp.monthlyGross > 0 ? (amount / emp.monthlyGross) * 100 : 0,
           };
         })
-        .filter(r => {
-          if (!r.contrib || r.amount <= 0) return false;
+        .filter((r): r is NonNullable<typeof r> => {
+          if (!r) return false;
           if (!q) return true;
           return (
             r.emp.code.toLowerCase().includes(q) ||
             `${r.emp.firstName} ${r.emp.lastName}`.toLowerCase().includes(q) ||
-            (r.emp.department || '').toLowerCase().includes(q)
+            (r.emp.department || '').toLowerCase().includes(q) ||
+            r.schemeName.toLowerCase().includes(q)
           );
         });
 
+      const rows = sortRows(rawRows);
       const totalDeductions = rows.reduce((s, r) => s + r.amount, 0);
-      const participatingCount = rows.length;
-      const avgContribution = participatingCount > 0 ? totalDeductions / participatingCount : 0;
+      const participatingCount = new Set(rows.map(r => r.emp.id)).size;
+      const avgContribution = rows.length > 0 ? totalDeductions / rows.length : 0;
       const totalFundPool = employeeContribSummaries.reduce((s, r) => s + r.currentBalance, 0);
 
       return {
@@ -585,24 +721,33 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         totalFundPool,
       };
     } else if (contribTimeframe === 'year') {
-      const rows = employees
-        .map(emp => {
-          const yearContribs = (contributions || []).filter(c => c.employeeId === emp.id && c.periodKey.startsWith(`${contribYear}-`) && Number(c.amount) > 0);
-          const yearPayouts = (payouts || []).filter(p => p.employeeId === emp.id && new Date(p.payoutDate).getFullYear() === contribYear);
+      const rawRows = employeeContribSummaries
+        .map(summary => {
+          const yearContribs = filteredContribsByScheme.filter(
+            c => c.employeeId === summary.emp.id &&
+              (c.schemeName?.trim() || schemeNameFallback) === summary.schemeName &&
+              c.periodKey.startsWith(`${contribYear}-`) &&
+              Number(c.amount) > 0
+          );
+          const yearPayouts = filteredPayoutsByScheme.filter(
+            p => p.employeeId === summary.emp.id &&
+              (p.schemeName?.trim() || schemeNameFallback) === summary.schemeName &&
+              new Date(p.payoutDate).getFullYear() === contribYear
+          );
           const totalYearContrib = yearContribs.reduce((s, c) => s + (Number(c.amount) || 0), 0);
           const totalYearPayouts = yearPayouts.reduce((s, p) => s + (Number(p.amount) || 0), 0);
           const netYearSavings = totalYearContrib - totalYearPayouts;
-          const summary = employeeContribSummaries.find(s => s.emp.id === emp.id);
           const monthsCount = yearContribs.length;
 
           return {
-            emp,
+            rowKey: summary.rowKey,
+            emp: summary.emp,
             monthsCount,
             totalYearContrib,
             totalYearPayouts,
             netYearSavings,
-            currentBalance: summary?.currentBalance || 0,
-            schemeName: yearContribs[0]?.schemeName || schemeNameFallback,
+            currentBalance: summary.currentBalance,
+            schemeName: summary.schemeName,
           };
         })
         .filter(r => {
@@ -611,10 +756,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           return (
             r.emp.code.toLowerCase().includes(q) ||
             `${r.emp.firstName} ${r.emp.lastName}`.toLowerCase().includes(q) ||
-            (r.emp.department || '').toLowerCase().includes(q)
+            (r.emp.department || '').toLowerCase().includes(q) ||
+            r.schemeName.toLowerCase().includes(q)
           );
         });
 
+      const rows = sortRows(rawRows);
       const totalYearDeductions = rows.reduce((s, r) => s + r.totalYearContrib, 0);
       const totalYearDisbursed = rows.reduce((s, r) => s + r.totalYearPayouts, 0);
       const netYearFundGrowth = totalYearDeductions - totalYearDisbursed;
@@ -626,21 +773,23 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         totalYearDeductions,
         totalYearDisbursed,
         netYearFundGrowth,
-        participatingCount: rows.length,
+        participatingCount: new Set(rows.map(r => r.emp.id)).size,
         totalFundPool,
       };
     } else {
-      const rows = employeeContribSummaries
+      const rawRows = employeeContribSummaries
         .filter(s => {
           if (s.totalContributed <= 0 && s.totalDisbursed <= 0) return false;
           if (!q) return true;
           return (
             s.emp.code.toLowerCase().includes(q) ||
             `${s.emp.firstName} ${s.emp.lastName}`.toLowerCase().includes(q) ||
-            (s.emp.department || '').toLowerCase().includes(q)
+            (s.emp.department || '').toLowerCase().includes(q) ||
+            s.schemeName.toLowerCase().includes(q)
           );
         });
 
+      const rows = sortRows(rawRows);
       const totalAllTimeContributed = rows.reduce((s, r) => s + r.totalContributed, 0);
       const totalAllTimeDisbursed = rows.reduce((s, r) => s + r.totalDisbursed, 0);
       const totalBalanceHeld = totalAllTimeContributed - totalAllTimeDisbursed;
@@ -651,10 +800,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         totalAllTimeContributed,
         totalAllTimeDisbursed,
         totalBalanceHeld,
-        participatingCount: rows.length,
+        participatingCount: new Set(rows.map(r => r.emp.id)).size,
       };
     }
-  }, [employees, contributions, payouts, employeeContribSummaries, contribTimeframe, contribYear, contribMonthKey, contribSearchQuery, schemeNameFallback]);
+  }, [employees, selectedDept, selectedEmpType, filteredContribsByScheme, filteredPayoutsByScheme, employeeContribSummaries, contribTimeframe, contribYear, contribMonthKey, contribSearchQuery, schemeNameFallback, contribSortKey, contribSortDir]);
 
   const paginatedStatementLines = useMemo(() => {
     const start = (contribPage - 1) * contribPageSize;
@@ -711,11 +860,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           r.currentBalance
         ].join(','));
       } else {
-        headers = 'Staff Code,Staff Name,Department,Total All-Time Contributed,Total All-Time Disbursed,Current Balance Held';
+        headers = 'Staff Code,Staff Name,Department,Scheme,Total All-Time Contributed,Total All-Time Disbursed,Current Balance Held';
         rows = allStaffContribData.rows.map((r: any) => [
           sanitize(r.emp.code),
           sanitize(`${r.emp.firstName} ${r.emp.lastName}`),
           sanitize(r.emp.department),
+          sanitize(r.schemeName),
           r.totalContributed,
           r.totalDisbursed,
           r.currentBalance
@@ -1239,7 +1389,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     );
   };
 
-  const hasActiveFilters = selectedDept !== 'ALL' || selectedEmpType !== 'ALL' || rangeMode !== 'single-month';
+  const hasActiveFilters =
+    selectedDept !== 'ALL' ||
+    selectedEmpType !== 'ALL' ||
+    rangeMode !== 'single-month' ||
+    (activeTab === 'contributions' && contribSchemeFilter !== 'ALL');
 
   const resetFilters = () => {
     setSelectedDept('ALL');
@@ -1247,6 +1401,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     setRangeMode('single-month');
     setActiveMonthKey(initialSelectedMonth);
     setActiveYear(initialYear);
+    setContribSchemeFilter('ALL');
   };
 
   const periodSubtitle = rangeMode === 'single-month'
@@ -1259,7 +1414,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     <div className="flex flex-col h-full overflow-hidden select-none">
       
       {/* Top Header - Pinned above scroll container so the vertical scrollbar starts below this header */}
-      <div className="shrink-0 bg-[#fbfbfb] dark:bg-[#09090b] app-shell-bg border-b border-zinc-200 dark:border-zinc-800 px-6 pt-3.5 pb-3 md:px-8 z-20">
+      <div className="relative shrink-0 bg-[#fbfbfb] dark:bg-[#09090b] app-shell-bg border-b border-zinc-200 dark:border-zinc-800 px-6 pt-3.5 pb-3 md:px-8 z-30">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 flex-wrap min-w-0">
             <h1 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight shrink-0">
@@ -1371,7 +1526,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                         className="bg-transparent text-zinc-800 dark:text-zinc-200 text-xs font-medium focus:outline-none cursor-pointer w-full"
                       >
                         {MONTHS.map(m => (
-                          <option key={m.key} value={m.key}>{m.label}</option>
+                          <option key={m.key} value={m.key} className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">{m.label}</option>
                         ))}
                       </select>
                     </div>
@@ -1388,7 +1543,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                         className="bg-transparent text-zinc-800 dark:text-zinc-200 text-xs font-medium focus:outline-none cursor-pointer w-full"
                       >
                         {years.map(y => (
-                          <option key={y} value={y}>{y}</option>
+                          <option key={y} value={y} className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">{y}</option>
                         ))}
                       </select>
                     </div>
@@ -1408,7 +1563,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                       className="bg-transparent text-zinc-800 dark:text-zinc-200 text-xs font-medium focus:outline-none cursor-pointer w-full truncate"
                     >
                       {availableDepts.map(d => (
-                        <option key={d} value={d}>
+                        <option key={d} value={d} className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">
                           {d === 'ALL' ? 'All Departments' : d}
                         </option>
                       ))}
@@ -1429,13 +1584,42 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                       className="bg-transparent text-zinc-800 dark:text-zinc-200 text-xs font-medium focus:outline-none cursor-pointer w-full truncate"
                     >
                       {availableEmpTypes.map(t => (
-                        <option key={t} value={t}>
+                        <option key={t} value={t} className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">
                           {t === 'ALL' ? 'All Types' : t}
                         </option>
                       ))}
                     </select>
                   </div>
                 </div>
+
+                {/* Contribution Scheme Filter (Contributions Tab) */}
+                {activeTab === 'contributions' && effectiveContribSchemes.length > 0 && (
+                  <div>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block mb-1">
+                      Contribution Scheme
+                    </label>
+                    <div className="h-8 flex items-center gap-1.5 bg-zinc-50 dark:bg-zinc-900 app-subtle-surface border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5">
+                      <PiggyBank className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                      <select
+                        value={contribSchemeFilter}
+                        onChange={e => {
+                          setContribSchemeFilter(e.target.value);
+                          setContribPage(1);
+                        }}
+                        className="bg-transparent text-zinc-800 dark:text-zinc-200 text-xs font-medium focus:outline-none cursor-pointer w-full truncate"
+                      >
+                        <option value="ALL" className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">
+                          All Schemes ({effectiveContribSchemes.length})
+                        </option>
+                        {effectiveContribSchemes.map(name => (
+                          <option key={name} value={name} className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -2008,7 +2192,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </div>
           <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)]">
             <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 z-20 bg-zinc-50 dark:bg-zinc-900 app-subtle-surface border-b border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400 uppercase tracking-wider text-[10px] shadow-xs">
+              <thead className="sticky top-0 z-10 bg-zinc-50 dark:bg-zinc-900 app-subtle-surface border-b border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400 uppercase tracking-wider text-[10px] shadow-xs">
                 <tr>
                   <th className="py-2.5 px-3 font-medium bg-zinc-50 dark:bg-zinc-900 app-subtle-surface">
                     <SortableHeader label="Code" field="code" currentSortField={taxSortField} sortDirection={taxSortDir} onSort={handleTaxSort} align="left" />
@@ -2079,7 +2263,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </div>
           <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)]">
             <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 z-20 bg-zinc-50 dark:bg-zinc-900 app-subtle-surface border-b border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400 uppercase tracking-wider text-[10px] shadow-xs">
+              <thead className="sticky top-0 z-10 bg-zinc-50 dark:bg-zinc-900 app-subtle-surface border-b border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400 uppercase tracking-wider text-[10px] shadow-xs">
                 <tr>
                   <th className="py-2.5 px-3 font-medium bg-zinc-50 dark:bg-zinc-900 app-subtle-surface">
                     <SortableHeader label="Code" field="code" currentSortField={pensionSortField} sortDirection={pensionSortDir} onSort={handlePensionSort} align="left" />
@@ -2150,7 +2334,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </div>
           <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)]">
             <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 z-20 bg-zinc-50 dark:bg-zinc-900 app-subtle-surface border-b border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400 uppercase tracking-wider text-[10px] shadow-xs">
+              <thead className="sticky top-0 z-10 bg-zinc-50 dark:bg-zinc-900 app-subtle-surface border-b border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400 uppercase tracking-wider text-[10px] shadow-xs">
                 <tr>
                   <th className="py-2.5 px-3 font-medium bg-zinc-50 dark:bg-zinc-900 app-subtle-surface">
                     <span className="font-semibold uppercase tracking-wider text-[10px] text-zinc-500 dark:text-zinc-400">S/N</span>
@@ -2202,142 +2386,68 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       {/* ================= TAB 6: STAFF CONTRIBUTIONS & WELFARE ================= */}
       {activeTab === 'contributions' && (
         <div className="space-y-4">
-          {/* Minimalist Filter Ribbon */}
-          <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 shadow-2xs space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-              {/* Left: Staff Selector Dropdown */}
-              <div className="flex items-center gap-2 flex-1 min-w-[260px]">
-                <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider shrink-0 flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5 text-zinc-400" />
-                  <span>Scope:</span>
-                </span>
-                <select
-                  value={contribScope}
-                  onChange={(e) => {
-                    setContribScope(e.target.value);
-                    setContribPage(1);
-                  }}
-                  className="w-full bg-zinc-50 dark:bg-zinc-900 app-subtle-surface border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-md px-2.5 py-1.5 text-xs font-medium outline-none focus:outline-none focus:ring-0 focus:border-zinc-400 cursor-pointer"
-                >
-                  <option value="ALL">All Contributing Staff (Company Schedule)</option>
-                  <optgroup label="Select Specific Employee Statement">
-                    {employees.map(emp => (
-                      <option key={emp.id} value={emp.id}>
-                        {emp.code} — {emp.firstName} {emp.lastName} ({emp.department || 'GENERAL'})
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
-              </div>
-
-              {/* Center: Timeframe Scope Mode (Monthly / Full Year / All History) */}
-              <div className="flex items-center bg-zinc-100 dark:bg-zinc-900/90 app-subtle-surface p-0.5 rounded-lg border border-zinc-200/80 dark:border-zinc-800 text-xs">
-                <button
-                  type="button"
-                  onClick={() => { setContribTimeframe('month'); setContribPage(1); }}
-                  className={`px-3 py-1 text-xs font-medium rounded-md transition cursor-pointer ${
-                    contribTimeframe === 'month'
-                      ? 'app-active-tab shadow-2xs font-semibold'
-                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                  }`}
-                >
-                  Monthly
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setContribTimeframe('year'); setContribPage(1); }}
-                  className={`px-3 py-1 text-xs font-medium rounded-md transition cursor-pointer ${
-                    contribTimeframe === 'year'
-                      ? 'app-active-tab shadow-2xs font-semibold'
-                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                  }`}
-                >
-                  Full Year
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setContribTimeframe('all'); setContribPage(1); }}
-                  className={`px-3 py-1 text-xs font-medium rounded-md transition cursor-pointer ${
-                    contribTimeframe === 'all'
-                      ? 'app-active-tab shadow-2xs font-semibold'
-                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                  }`}
-                >
-                  All Records
-                </button>
-              </div>
-
-              {/* Right: Year and Month Selectors */}
-              <div className="flex items-center gap-2 shrink-0">
-                {/* Year Dropdown */}
-                <div className={`h-8 flex items-center gap-1.5 bg-zinc-50 dark:bg-zinc-900 app-subtle-surface border border-zinc-200 dark:border-zinc-800 rounded-md px-2 ${contribTimeframe === 'all' ? 'opacity-40 pointer-events-none' : ''}`}>
-                  <span className="text-[10px] text-zinc-400 uppercase font-semibold">Year:</span>
-                  <select
-                    value={contribYear}
-                    disabled={contribTimeframe === 'all'}
-                    onChange={(e) => {
-                      setContribYear(Number(e.target.value));
-                      setContribPage(1);
-                    }}
-                    className="bg-transparent text-xs font-medium text-zinc-900 dark:text-zinc-100 outline-none focus:outline-none focus:ring-0 cursor-pointer"
-                  >
-                    {allContribYears.map(y => (
-                      <option key={y} value={y} className="dark:bg-zinc-900">{y}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Month Dropdown (active when 'month') */}
-                {contribTimeframe === 'month' && (
-                  <div className="h-8 flex items-center gap-1.5 bg-zinc-50 dark:bg-zinc-900 app-subtle-surface border border-zinc-200 dark:border-zinc-800 rounded-md px-2">
-                    <Calendar className="w-3 h-3 text-zinc-400" />
-                    <select
-                      value={contribMonthKey}
-                      onChange={(e) => {
-                        setContribMonthKey(e.target.value);
-                        setContribPage(1);
-                      }}
-                      className="bg-transparent text-xs font-medium text-zinc-900 dark:text-zinc-100 outline-none focus:outline-none focus:ring-0 cursor-pointer"
-                    >
-                      {MONTHS.map(m => (
-                        <option key={m.key} value={m.key} className="dark:bg-zinc-900">{m.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                {/* Print Statement Button */}
-                <button
-                  type="button"
-                  onClick={() => setIsPrintStatementModalOpen(true)}
-                  className="h-8 flex items-center gap-1.5 px-2.5 text-xs font-medium rounded-md app-primary-btn transition cursor-pointer"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>{selectedContribEmployee ? 'Print Statement' : 'Print Schedule'}</span>
-                </button>
-              </div>
+          {/* Minimalist Staff Statement & Search Bar (Period/Dept/Scheme controlled by top Filter button) */}
+          <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-2.5 shadow-2xs flex flex-wrap items-center gap-2.5 text-xs">
+            {/* Staff Statement Selector */}
+            <div className="flex items-center gap-2 flex-1 min-w-[240px]">
+              <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider shrink-0 flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5 text-zinc-400" />
+                <span>View:</span>
+              </span>
+              <select
+                value={contribScope}
+                onChange={(e) => {
+                  setContribScope(e.target.value);
+                  setContribPage(1);
+                }}
+                className="flex-1 bg-zinc-50 dark:bg-zinc-900 app-subtle-surface border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-md px-2.5 py-1.5 text-xs font-medium outline-none focus:outline-none focus:ring-0 focus:border-zinc-400 cursor-pointer"
+              >
+                <option value="ALL">All Contributing Staff (Company Schedule)</option>
+                <optgroup label="Select Specific Employee Statement">
+                  {employees.map(emp => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.code} — {emp.firstName} {emp.lastName} ({emp.department || 'GENERAL'})
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
             </div>
 
-            {/* Quick search input when in All Staff mode */}
+            {/* Active Scheme Filter Pill (when filtered via top Filter button) */}
+            {contribSchemeFilter !== 'ALL' && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60 shrink-0">
+                <span>{contribSchemeFilter}</span>
+                <button
+                  type="button"
+                  onClick={() => { setContribSchemeFilter('ALL'); setContribPage(1); }}
+                  className="hover:text-indigo-900 dark:hover:text-white cursor-pointer"
+                  title="Clear scheme filter"
+                  aria-label="Clear scheme filter"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+
+            {/* Quick Search (All Staff mode) */}
             {contribScope === 'ALL' && (
-              <div className="flex items-center gap-2 pt-1 border-t border-zinc-100 dark:border-zinc-800/80">
-                <div className="relative flex-1">
-                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
-                  <input
-                    type="text"
-                    placeholder="Search contributing staff by name, code, department..."
-                    value={contribSearchQuery}
-                    onChange={(e) => setContribSearchQuery(e.target.value)}
-                    className="w-full bg-zinc-50 dark:bg-zinc-900/60 app-subtle-surface border border-zinc-200 dark:border-zinc-800 rounded-md pl-8 pr-3 py-1 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 outline-none focus:outline-none focus:ring-0 focus:border-zinc-400"
-                  />
-                </div>
+              <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                <input
+                  type="text"
+                  placeholder="Search staff, code, dept, scheme..."
+                  value={contribSearchQuery}
+                  onChange={(e) => setContribSearchQuery(e.target.value)}
+                  className="w-full bg-zinc-50 dark:bg-zinc-900/60 app-subtle-surface border border-zinc-200 dark:border-zinc-800 rounded-md pl-8 pr-7 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 outline-none focus:outline-none focus:ring-0 focus:border-zinc-400"
+                />
                 {contribSearchQuery && (
                   <button
                     type="button"
                     onClick={() => setContribSearchQuery('')}
-                    className="px-2 py-1 text-[11px] text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+                    aria-label="Clear search"
                   >
-                    Clear
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
@@ -2363,7 +2473,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                     </span>
                   </div>
                   <p className="text-[11px] text-zinc-400 mt-0.5">
-                    Monthly Gross: <span className="font-mono text-zinc-700 dark:text-zinc-300 font-medium">{formatNaira(selectedContribEmployee.monthlyGross)}</span> • Scheme: <span className="text-zinc-700 dark:text-zinc-300 font-medium">{schemeNameFallback}</span> • Period: <span className="text-zinc-900 dark:text-zinc-100 font-semibold">{contribTimeframe === 'month' ? `${MONTHS.find(m => m.key === contribMonthKey)?.label} ${contribYear}` : contribTimeframe === 'year' ? `Full Year ${contribYear}` : 'All-Time Career History'}</span>
+                    Monthly Gross: <span className="font-mono text-zinc-700 dark:text-zinc-300 font-medium">{formatNaira(selectedContribEmployee.monthlyGross)}</span> • Scheme: <span className="text-zinc-700 dark:text-zinc-300 font-medium">{contribSchemeFilter === 'ALL' ? 'All Schemes' : contribSchemeFilter}</span> • Period: <span className="text-zinc-900 dark:text-zinc-100 font-semibold">{contribTimeframe === 'month' ? `${MONTHS.find(m => m.key === contribMonthKey)?.label} ${contribYear}` : contribTimeframe === 'year' ? `Full Year ${contribYear}` : 'All-Time Career History'}</span>
                   </p>
                 </div>
                 <button
@@ -2674,43 +2784,69 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                     <thead className="bg-zinc-50 dark:bg-zinc-800/60 app-subtle-surface border-b border-zinc-200 dark:border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-semibold">
                       <tr>
                         <th className="px-3 py-2.5 w-10">#</th>
-                        <th className="px-3 py-2.5">Code</th>
-                        <th className="px-3 py-2.5">Staff Name</th>
-                        <th className="px-3 py-2.5">Department</th>
-                        {contribTimeframe === 'month' && (
-                          <>
-                            <th className="px-3 py-2.5">Scheme</th>
-                            <th className="px-3 py-2.5">Monthly Gross</th>
-                            <th className="px-3 py-2.5 text-right">Contribution (Net)</th>
-                            <th className="px-3 py-2.5 text-right">% of Gross</th>
-                            <th className="px-3 py-2.5 text-right">Fund Balance</th>
-                          </>
-                        )}
-                        {contribTimeframe === 'year' && (
-                          <>
-                            <th className="px-3 py-2.5">Months Contributed</th>
-                            <th className="px-3 py-2.5 text-right">Deducted in {contribYear}</th>
-                            <th className="px-3 py-2.5 text-right">Disbursed in {contribYear}</th>
-                            <th className="px-3 py-2.5 text-right">Net Added in {contribYear}</th>
-                            <th className="px-3 py-2.5 text-right">Current Balance</th>
-                          </>
-                        )}
-                        {contribTimeframe === 'all' && (
-                          <>
-                            <th className="px-3 py-2.5 text-right">All-Time Deducted</th>
-                            <th className="px-3 py-2.5 text-right">All-Time Disbursed</th>
-                            <th className="px-3 py-2.5 text-right">Current Fund Balance</th>
-                          </>
-                        )}
+                        {(
+                          [
+                            { key: 'code', label: 'Code', align: 'left' },
+                            { key: 'name', label: 'Staff Name', align: 'left' },
+                            { key: 'department', label: 'Department', align: 'left' },
+                            { key: 'scheme', label: 'Scheme', align: 'left' },
+                            ...(contribTimeframe === 'month'
+                              ? [
+                                  { key: 'gross', label: 'Monthly Gross', align: 'left' },
+                                  { key: 'amount', label: 'Contribution (Net)', align: 'right' },
+                                  { key: 'percent', label: '% of Gross', align: 'right' },
+                                  { key: 'balance', label: 'Fund Balance', align: 'right' },
+                                ] as const
+                              : contribTimeframe === 'year'
+                              ? [
+                                  { key: 'months', label: 'Months', align: 'left' },
+                                  { key: 'deducted', label: `Deducted (${contribYear})`, align: 'right' },
+                                  { key: 'disbursed', label: `Disbursed (${contribYear})`, align: 'right' },
+                                  { key: 'net', label: `Net Added (${contribYear})`, align: 'right' },
+                                  { key: 'balance', label: 'Current Balance', align: 'right' },
+                                ] as const
+                              : [
+                                  { key: 'deducted', label: 'All-Time Deducted', align: 'right' },
+                                  { key: 'disbursed', label: 'All-Time Disbursed', align: 'right' },
+                                  { key: 'balance', label: 'Current Fund Balance', align: 'right' },
+                                ] as const),
+                          ] as const
+                        ).map(col => {
+                          const isActive = contribSortKey === col.key;
+                          return (
+                            <th
+                              key={col.key}
+                              onClick={() => handleContribSort(col.key)}
+                              className={`px-3 py-2.5 cursor-pointer select-none hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors ${
+                                col.align === 'right' ? 'text-right' : 'text-left'
+                              }`}
+                            >
+                              <span className={`inline-flex items-center gap-1 ${col.align === 'right' ? 'justify-end' : ''}`}>
+                                <span>{col.label}</span>
+                                {isActive ? (
+                                  contribSortDir === 'asc' ? (
+                                    <ChevronUp className="w-3 h-3 text-zinc-900 dark:text-zinc-100" />
+                                  ) : (
+                                    <ChevronDown className="w-3 h-3 text-zinc-900 dark:text-zinc-100" />
+                                  )
+                                ) : (
+                                  <ChevronDown className="w-3 h-3 opacity-25" />
+                                )}
+                              </span>
+                            </th>
+                          );
+                        })}
                         <th className="px-3 py-2.5 text-right">Statement</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800 font-normal">
                       {allStaffContribData.rows.length === 0 ? (
                         <tr>
-                          <td colSpan={10} className="px-3 py-10 text-center font-sans text-zinc-400">
+                          <td colSpan={11} className="px-3 py-10 text-center font-sans text-zinc-400">
                             <PiggyBank className="w-6 h-6 mx-auto mb-2 text-zinc-300 dark:text-zinc-600" />
-                            <p className="text-xs font-medium">No active contributions logged for the selected period.</p>
+                            <p className="text-xs font-medium">
+                              No active contributions logged{contribSchemeFilter !== 'ALL' ? ` for ${contribSchemeFilter}` : ''} in the selected period.
+                            </p>
                             <p className="text-[11px] text-zinc-400 mt-0.5">Staff who make voluntary contributions will be scheduled here automatically.</p>
                           </td>
                         </tr>
@@ -2718,7 +2854,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                         paginatedAllStaffRows.map((r: any, idx: number) => {
                           const rowNum = (contribPage - 1) * contribPageSize + idx + 1;
                           return (
-                            <tr key={r.emp.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors">
+                            <tr key={r.rowKey || `${r.emp.id}::${r.schemeName}`} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors">
                               <td className="px-3 py-2 font-mono text-zinc-400">{rowNum}</td>
                               <td className="px-3 py-2 font-mono text-zinc-500">{r.emp.code}</td>
                               <td className="px-3 py-2 font-medium text-zinc-900 dark:text-zinc-100">
@@ -2726,6 +2862,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                                   type="button"
                                   onClick={() => {
                                     setContribScope(r.emp.id);
+                                    if (contribSchemeFilter === 'ALL' && r.schemeName) {
+                                      setContribSchemeFilter(r.schemeName);
+                                    }
                                     setContribPage(1);
                                   }}
                                   className="text-left hover:underline hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer"
@@ -2734,10 +2873,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                                 </button>
                               </td>
                               <td className="px-3 py-2 text-zinc-500">{r.emp.department || 'GENERAL'}</td>
+                              <td className="px-3 py-2 text-zinc-500">{r.schemeName}</td>
 
                               {contribTimeframe === 'month' && (
                                 <>
-                                  <td className="px-3 py-2 text-zinc-500">{r.schemeName}</td>
                                   <td className="px-3 py-2 font-mono text-zinc-600 dark:text-zinc-300">{formatNaira(r.emp.monthlyGross)}</td>
                                   <td className="px-3 py-2 text-right font-mono font-medium text-zinc-900 dark:text-zinc-100">
                                     {formatNaira(r.amount)}
@@ -2790,6 +2929,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                                   type="button"
                                   onClick={() => {
                                     setContribScope(r.emp.id);
+                                    if (contribSchemeFilter === 'ALL' && r.schemeName) {
+                                      setContribSchemeFilter(r.schemeName);
+                                    }
                                     setContribPage(1);
                                   }}
                                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 transition cursor-pointer"
@@ -3137,13 +3279,6 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                       {viewingAbsenceRow.emp?.code || '—'} &bull; {viewingAbsenceRow.emp?.department || 'General'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setViewingAbsenceRow(null)}
-                    className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
                 </div>
 
                 {/* Specific Dates Pill Grid */}
@@ -3259,18 +3394,18 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => setIsPrintStatementModalOpen(false)}
+                  className="app-surface-card px-3 py-1.5 rounded-md text-xs font-medium border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:opacity-90 transition cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
                   onClick={() => window.print()}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium app-primary-btn transition cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print Document</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsPrintStatementModalOpen(false)}
-                  className="p-1 rounded-md text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -3407,18 +3542,18 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => setIsPrintAbsenceModalOpen(false)}
+                  className="app-surface-card px-3 py-1.5 rounded-md text-xs font-medium border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:opacity-90 transition cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
                   onClick={() => window.print()}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium app-primary-btn transition cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print Document</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsPrintAbsenceModalOpen(false)}
-                  className="p-1 rounded-md text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
                 </button>
               </div>
             </div>

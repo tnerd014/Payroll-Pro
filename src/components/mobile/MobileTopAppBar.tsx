@@ -18,7 +18,8 @@ import {
   CalendarDays,
   Eye,
   EyeOff,
-  Download
+  Download,
+  WifiOff
 } from 'lucide-react';
 import { CompanyProfile, CompanyAccount, TeamMember, AppView } from '../../types';
 import { MONTHS } from '../../store/usePayrollStore';
@@ -45,6 +46,7 @@ interface MobileTopAppBarProps {
   isPhoneFramePreview: boolean;
   onTogglePhoneFrame: () => void;
   onNavigate: (view: AppView) => void;
+  isOffline?: boolean;
 }
 
 export const MobileTopAppBar: React.FC<MobileTopAppBarProps> = ({
@@ -65,8 +67,13 @@ export const MobileTopAppBar: React.FC<MobileTopAppBarProps> = ({
   isPhoneFramePreview,
   onTogglePhoneFrame,
   onNavigate,
+  isOffline = false,
 }) => {
   const [isCompanySheetOpen, setIsCompanySheetOpen] = useState(false);
+  const [isOfflineSheetOpen, setIsOfflineSheetOpen] = useState(false);
+  useEffect(() => {
+    if (!isOffline) setIsOfflineSheetOpen(false);
+  }, [isOffline]);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isPeriodPickerOpen, setIsPeriodPickerOpen] = useState(false);
   const [pickerYear, setPickerYear] = useState(selectedYear);
@@ -263,20 +270,8 @@ export const MobileTopAppBar: React.FC<MobileTopAppBarProps> = ({
             <ChevronDown className="app-header-subtext w-3.5 h-3.5 text-zinc-400 shrink-0" />
           </button>
 
-          {/* Right Action Icons */}
-          <div className="flex items-center gap-1 shrink-0">
-            {availableUpdate && (
-              <button
-                type="button"
-                onClick={handleCheckForUpdates}
-                className="app-header-pill app-header-text px-2 py-1 rounded-full bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 border border-zinc-200/60 dark:border-zinc-700/60 text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer"
-                title={`Update v${availableUpdate.latestVersion} available`}
-              >
-                <Download className="w-3 h-3" />
-                <span>v{availableUpdate.latestVersion}</span>
-              </button>
-            )}
-
+          {/* Right Action Icons (Minimalist: Privacy Shield + Profile Menu) */}
+          <div className="flex items-center gap-1.5 shrink-0">
             {/* Privacy Shield Toggle */}
             <button
               type="button"
@@ -288,24 +283,27 @@ export const MobileTopAppBar: React.FC<MobileTopAppBarProps> = ({
               {privacyMask ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
             </button>
 
-            {/* Light / Dark Mode Toggle */}
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              className="app-header-icon w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800/80 border border-transparent flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:opacity-85 transition-all cursor-pointer"
-              title={isDarkTheme ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            >
-              {isDarkTheme ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-            </button>
-
-            {/* User Profile Avatar Dropdown */}
+            {/* User Profile Avatar Dropdown (houses Theme, Offline status, Updates, Settings, Sign Out) */}
             <div className="relative" ref={userMenuRef}>
               <button
                 type="button"
                 onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
-                className="app-header-icon w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 font-bold text-xs flex items-center justify-center border border-transparent shadow-xs cursor-pointer hover:opacity-85 transition-all"
+                className="app-header-icon relative w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 font-bold text-xs flex items-center justify-center border border-transparent shadow-xs cursor-pointer hover:opacity-85 transition-all"
+                title={isOffline ? 'Account & Status (Offline · View only)' : 'Account & Preferences'}
+                aria-label="Account menu"
               >
                 {currentUser?.name?.charAt(0).toUpperCase() || 'A'}
+                {isOffline ? (
+                  <span
+                    className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-zinc-900"
+                    aria-hidden="true"
+                  />
+                ) : availableUpdate ? (
+                  <span
+                    className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-sky-500 ring-2 ring-white dark:ring-zinc-900"
+                    aria-hidden="true"
+                  />
+                ) : null}
               </button>
 
               {isUserMenuOpen && (
@@ -323,6 +321,23 @@ export const MobileTopAppBar: React.FC<MobileTopAppBarProps> = ({
                       </p>
                     </div>
                   </div>
+
+                  {isOffline && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsUserMenuOpen(false);
+                        setIsOfflineSheetOpen(true);
+                      }}
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/60 text-amber-700 dark:text-amber-300 text-[11px] font-semibold cursor-pointer hover:opacity-90 transition"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <WifiOff className="w-3.5 h-3.5 shrink-0" />
+                        <span>Offline · View only</span>
+                      </span>
+                      <ChevronRight className="w-3 h-3 shrink-0 opacity-70" />
+                    </button>
+                  )}
 
                   <div className="space-y-1">
                     {!isLocalUser && (
@@ -351,12 +366,29 @@ export const MobileTopAppBar: React.FC<MobileTopAppBarProps> = ({
                     </button>
                     <button
                       type="button"
+                      onClick={onToggleTheme}
+                      className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        {isDarkTheme ? (
+                          <Sun className="w-3.5 h-3.5 text-amber-500" />
+                        ) : (
+                          <Moon className="w-3.5 h-3.5 text-indigo-500" />
+                        )}
+                        <span>{isDarkTheme ? 'Light Mode' : 'Dark Mode'}</span>
+                      </span>
+                      <span className="text-[10px] text-zinc-400 dark:text-zinc-500">
+                        {isDarkTheme ? 'Dark' : 'Light'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={handleCheckForUpdates}
                       className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 cursor-pointer"
                     >
                       <span className="flex items-center gap-2">
                         <Download className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                        <span>Check for Updates</span>
+                        <span>{availableUpdate ? `Update v${availableUpdate.latestVersion}` : 'Check for Updates'}</span>
                       </span>
                       <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">{appVersion}</span>
                     </button>
@@ -546,6 +578,35 @@ export const MobileTopAppBar: React.FC<MobileTopAppBarProps> = ({
               <span>Home</span>
             </button>
           </div>
+        </div>
+      </MobileBottomSheet>
+
+      {/* ── Offline Status Sheet ── */}
+      <MobileBottomSheet
+        isOpen={isOfflineSheetOpen}
+        onClose={() => setIsOfflineSheetOpen(false)}
+        title="You're offline"
+        subtitle="View-only mode"
+      >
+        <div className="space-y-3 pb-2">
+          <div className="flex items-start gap-3 p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/50">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <WifiOff className="w-4 h-4" />
+            </div>
+            <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
+              The cloud server can't be reached. You can still view records, payslips and reports, but changes are paused to keep your data in sync.
+            </p>
+          </div>
+          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 px-1">
+            Editing turns back on automatically once your connection returns.
+          </p>
+          <button
+            type="button"
+            onClick={() => setIsOfflineSheetOpen(false)}
+            className="app-primary-btn w-full h-11 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold active:scale-[0.98] transition cursor-pointer"
+          >
+            Got it
+          </button>
         </div>
       </MobileBottomSheet>
     </>

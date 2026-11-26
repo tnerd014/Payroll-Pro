@@ -259,6 +259,7 @@ export const MobilePayslipDesignerView: React.FC<MobilePayslipDesignerViewProps>
   };
 
   const handleToggleSection = (id: string) => {
+    if (isReadOnly) return;
     const list = (payslipDesign.sectionOrder || []).map(s =>
       s.id === id ? { ...s, enabled: !s.enabled } : s
     );
@@ -266,6 +267,7 @@ export const MobilePayslipDesignerView: React.FC<MobilePayslipDesignerViewProps>
   };
 
   const handleMoveSection = (id: string, direction: 'up' | 'down') => {
+    if (isReadOnly) return;
     const sections = [...(payslipDesign.sectionOrder || [])];
     const index = sections.findIndex(s => s.id === id);
     if (index === -1) return;
@@ -383,7 +385,7 @@ export const MobilePayslipDesignerView: React.FC<MobilePayslipDesignerViewProps>
             TAB 1: DESIGN STUDIO (CUSTOMIZE CONTROLS)
             ══════════════════════════════════════════════════════ */}
         {activeTab === 'customize' && (
-          <div className="space-y-4 animate-in fade-in duration-150">
+          <fieldset disabled={isReadOnly} className="app-readonly-fieldset space-y-4 animate-in fade-in duration-150">
 
             {/* 1-Tap Theme Presets (Swipeable Horizontal Carousel) */}
             <div className="space-y-2">
@@ -404,11 +406,14 @@ export const MobilePayslipDesignerView: React.FC<MobilePayslipDesignerViewProps>
                   return (
                     <div
                       key={preset.id}
-                      className={`relative snap-start shrink-0 w-36 p-3 rounded-2xl border text-left transition-all cursor-pointer ${isSelected
+                      className={`relative snap-start shrink-0 w-36 p-3 rounded-2xl border text-left transition-all ${isReadOnly ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} ${isSelected
                           ? 'bg-pink-50/80 dark:bg-pink-950/40 border-pink-500 shadow-xs ring-1 ring-pink-500/50'
                           : 'bg-white dark:bg-[#121215] border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
                         }`}
-                      onClick={() => onUpdatePayslipDesign(preset.design)}
+                      onClick={() => {
+                        if (isReadOnly) return;
+                        onUpdatePayslipDesign(preset.design);
+                      }}
                     >
                       <div className="flex items-center justify-between mb-2">
                         <div
@@ -421,11 +426,12 @@ export const MobilePayslipDesignerView: React.FC<MobilePayslipDesignerViewProps>
                               <Check className="w-2.5 h-2.5" />
                             </div>
                           )}
-                          {onDeletePreset && (
+                          {!isReadOnly && onDeletePreset && (
                             <button
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
+                                if (isReadOnly) return;
                                 onDeletePreset(preset.id);
                               }}
                               className="w-4 h-4 text-zinc-400 hover:text-red-500 cursor-pointer"
@@ -895,7 +901,7 @@ export const MobilePayslipDesignerView: React.FC<MobilePayslipDesignerViewProps>
             </div>
 
 
-          </div>
+          </fieldset>
         )}
 
         {/* ══════════════════════════════════════════════════════
@@ -976,11 +982,11 @@ export const MobilePayslipDesignerView: React.FC<MobilePayslipDesignerViewProps>
                     monthLabel={monthLabel}
                     year={year}
                     config={payslipDesign}
-                    interactive={true}
-                    onUpdateConfig={onUpdatePayslipDesign}
-                    onMoveSectionUp={(id) => handleMoveSection(id, 'up')}
-                    onMoveSectionDown={(id) => handleMoveSection(id, 'down')}
-                    onToggleSection={handleToggleSection}
+                    interactive={!isReadOnly}
+                    onUpdateConfig={isReadOnly ? undefined : onUpdatePayslipDesign}
+                    onMoveSectionUp={isReadOnly ? undefined : (id) => handleMoveSection(id, 'up')}
+                    onMoveSectionDown={isReadOnly ? undefined : (id) => handleMoveSection(id, 'down')}
+                    onToggleSection={isReadOnly ? undefined : handleToggleSection}
                   />
                 </PinchZoomContainer>
               </div>
@@ -1018,13 +1024,6 @@ export const MobilePayslipDesignerView: React.FC<MobilePayslipDesignerViewProps>
                   Select Staff Member
                 </h3>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsStaffPickerOpen(false)}
-                className="w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
 
             {/* Search Input */}
@@ -1101,6 +1100,16 @@ export const MobilePayslipDesignerView: React.FC<MobilePayslipDesignerViewProps>
               )}
             </div>
 
+            <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setIsStaffPickerOpen(false)}
+                className="w-full py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+
           </div>
         </div>
       )}
@@ -1110,7 +1119,6 @@ export const MobilePayslipDesignerView: React.FC<MobilePayslipDesignerViewProps>
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
           <div
             className="w-full max-w-sm bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 space-y-3.5 shadow-2xl animate-in zoom-in-95 duration-150"
-            onClick={e => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-2 border-b border-zinc-100 dark:border-zinc-800">
               <div className="flex items-center gap-2">
@@ -1119,13 +1127,6 @@ export const MobilePayslipDesignerView: React.FC<MobilePayslipDesignerViewProps>
                   Save Custom Theme Preset
                 </h3>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsSavePresetModalOpen(false)}
-                className="w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
 
             <p className="text-xs text-zinc-500 dark:text-zinc-400">

@@ -65,6 +65,7 @@ interface BulkPrintPayslipsModalProps {
   onDeletePreset?: (id: string) => void;
   onEmailPayslips?: (context?: EmailPayslipContext) => void;
   onWhatsAppPayslips?: (context?: WhatsAppPayslipContext) => void;
+  isReadOnly?: boolean;
 }
 
 export const BulkPrintPayslipsModal: React.FC<BulkPrintPayslipsModalProps> = ({
@@ -88,6 +89,7 @@ export const BulkPrintPayslipsModal: React.FC<BulkPrintPayslipsModalProps> = ({
   onDeletePreset,
   onEmailPayslips,
   onWhatsAppPayslips,
+  isReadOnly = false,
 }) => {
   const [activeTab, setActiveTab] = useState<'employees' | 'sections'>('employees');
   const [isDesignerOpen, setIsDesignerOpen] = useState(false);
@@ -350,6 +352,7 @@ export const BulkPrintPayslipsModal: React.FC<BulkPrintPayslipsModalProps> = ({
   const isCol = (id: string) => selectedColumns.includes(id);
 
   const toggleColumn = (id: string, sectionId?: PayslipSectionId) => {
+    if (isReadOnly) return;
     let next: string[];
     if (selectedColumns.includes(id)) {
       next = selectedColumns.filter(c => c !== id);
@@ -371,6 +374,7 @@ export const BulkPrintPayslipsModal: React.FC<BulkPrintPayslipsModalProps> = ({
   };
 
   const handleSelectAllColumns = () => {
+    if (isReadOnly) return;
     const allIds = ALL_PAYSLIP_COLUMNS.map(c => c.id);
     setSelectedColumns(allIds);
     handleEnableAllSections();
@@ -378,6 +382,7 @@ export const BulkPrintPayslipsModal: React.FC<BulkPrintPayslipsModalProps> = ({
   };
 
   const handleResetColumns = () => {
+    if (isReadOnly) return;
     setSelectedColumns(DEFAULT_COLUMNS);
     if (onResetPayslipDesign) {
       onResetPayslipDesign();
@@ -387,12 +392,13 @@ export const BulkPrintPayslipsModal: React.FC<BulkPrintPayslipsModalProps> = ({
   };
 
   const handleClearAllColumns = () => {
+    if (isReadOnly) return;
     setSelectedColumns([]);
     onUpdatePayslipDesign?.({ visibleColumns: [] });
   };
 
   const handleToggleSection = (sectionId: PayslipSectionId) => {
-    if (!onUpdatePayslipDesign) return;
+    if (isReadOnly || !onUpdatePayslipDesign) return;
     const currentSections = config.sectionOrder || DEFAULT_PAYSLIP_DESIGN.sectionOrder;
     const updated = currentSections.map(s => 
       s.id === sectionId ? { ...s, enabled: !s.enabled } : s
@@ -401,13 +407,14 @@ export const BulkPrintPayslipsModal: React.FC<BulkPrintPayslipsModalProps> = ({
   };
 
   const handleEnableAllSections = () => {
-    if (!onUpdatePayslipDesign) return;
+    if (isReadOnly || !onUpdatePayslipDesign) return;
     const currentSections = config.sectionOrder || DEFAULT_PAYSLIP_DESIGN.sectionOrder;
     const updated = currentSections.map(s => ({ ...s, enabled: true }));
     onUpdatePayslipDesign({ sectionOrder: updated });
   };
 
   const handleUpdateConfig = (updates: Partial<PayslipDesignConfig>) => {
+    if (isReadOnly) return;
     if (onUpdatePayslipDesign) {
       onUpdatePayslipDesign(updates);
     }
@@ -477,6 +484,7 @@ export const BulkPrintPayslipsModal: React.FC<BulkPrintPayslipsModalProps> = ({
   };
 
   const handleSendWhatsApp = async () => {
+    if (isReadOnly) return;
     setIsActionMenuOpen(false);
     if (!currentPreviewItem) return;
     const emp = employees.find(e => e.id === currentPreviewItem.employeeId);
@@ -570,6 +578,7 @@ export const BulkPrintPayslipsModal: React.FC<BulkPrintPayslipsModalProps> = ({
           savedPresets={savedPresets}
           onSavePreset={onSavePreset}
           onDeletePreset={onDeletePreset}
+          isReadOnly={isReadOnly}
         />
       </div>,
       document.body
@@ -730,6 +739,7 @@ export const BulkPrintPayslipsModal: React.FC<BulkPrintPayslipsModalProps> = ({
             currentConfig={config}
             savedPresets={savedPresets}
             onSelectTheme={onUpdatePayslipDesign || (() => {})}
+            disabled={isReadOnly}
           />
 
           {/* Design Layout — icon only */}
@@ -769,7 +779,7 @@ export const BulkPrintPayslipsModal: React.FC<BulkPrintPayslipsModalProps> = ({
                   <span className="font-medium">Print</span>
                 </button>
 
-                {onEmailPayslips && (
+                {!isReadOnly && onEmailPayslips && (
                   <button
                     type="button"
                     onClick={() => {
@@ -787,7 +797,7 @@ export const BulkPrintPayslipsModal: React.FC<BulkPrintPayslipsModalProps> = ({
                   </button>
                 )}
 
-                {onWhatsAppPayslips ? (
+                {!isReadOnly && (onWhatsAppPayslips ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -815,19 +825,10 @@ export const BulkPrintPayslipsModal: React.FC<BulkPrintPayslipsModalProps> = ({
                       {isSendingWhatsApp ? 'Sending…' : 'WhatsApp'}
                     </span>
                   </button>
-                )}
+                ))}
               </div>
             )}
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer shrink-0 ml-1"
-            title="Close (Esc)"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
       </div>
@@ -992,7 +993,7 @@ export const BulkPrintPayslipsModal: React.FC<BulkPrintPayslipsModalProps> = ({
 
           {/* TAB 2: SECTIONS & QUICK STYLE CONTROLS */}
           {activeTab === 'sections' && (
-            <div className="flex-1 flex flex-col overflow-hidden">
+            <fieldset disabled={isReadOnly} className="app-readonly-fieldset flex-1 flex flex-col overflow-hidden min-w-0">
               
               {/* Sections Header & Quick Actions */}
               <div className="p-3 border-b border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between text-[11px]">
@@ -1200,7 +1201,7 @@ export const BulkPrintPayslipsModal: React.FC<BulkPrintPayslipsModalProps> = ({
 
               </div>
 
-            </div>
+            </fieldset>
           )}
 
         </aside>

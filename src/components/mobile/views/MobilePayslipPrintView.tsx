@@ -63,6 +63,7 @@ interface MobilePayslipPrintViewProps {
   isLocked?: boolean;
   onEmailPayslips?: (context?: EmailPayslipContext) => void;
   onWhatsAppPayslips?: (context?: WhatsAppPayslipContext) => void;
+  isReadOnly?: boolean;
 }
 
 export const MobilePayslipPrintView: React.FC<MobilePayslipPrintViewProps> = ({
@@ -84,6 +85,7 @@ export const MobilePayslipPrintView: React.FC<MobilePayslipPrintViewProps> = ({
   isLocked = false,
   onEmailPayslips,
   onWhatsAppPayslips,
+  isReadOnly = false,
 }) => {
   // Navigation & preview state
   const [selectedEmpIndex, setSelectedEmpIndex] = useState(0);
@@ -266,6 +268,7 @@ export const MobilePayslipPrintView: React.FC<MobilePayslipPrintViewProps> = ({
 
   // Column toggling functions
   const toggleColumn = (colId: string) => {
+    if (isReadOnly) return;
     const next = selectedColumns.includes(colId)
       ? selectedColumns.filter(c => c !== colId)
       : [...selectedColumns, colId];
@@ -274,12 +277,14 @@ export const MobilePayslipPrintView: React.FC<MobilePayslipPrintViewProps> = ({
   };
 
   const handleSelectAllColumns = () => {
+    if (isReadOnly) return;
     const allIds = ALL_PAYSLIP_COLUMNS.map(c => c.id);
     setSelectedColumns(allIds);
     onUpdatePayslipDesign({ visibleColumns: allIds });
   };
 
   const handleResetColumns = () => {
+    if (isReadOnly) return;
     setSelectedColumns(DEFAULT_COLUMNS);
     if (onResetPayslipDesign) {
       onResetPayslipDesign();
@@ -289,6 +294,7 @@ export const MobilePayslipPrintView: React.FC<MobilePayslipPrintViewProps> = ({
   };
 
   const handleClearAllColumns = () => {
+    if (isReadOnly) return;
     setSelectedColumns([]);
     onUpdatePayslipDesign({ visibleColumns: [] });
   };
@@ -500,12 +506,14 @@ export const MobilePayslipPrintView: React.FC<MobilePayslipPrintViewProps> = ({
           <div className="relative" ref={themePickerRef}>
             <button
               type="button"
+              disabled={isReadOnly}
               onClick={() => {
+                if (isReadOnly) return;
                 setIsThemePickerOpen(prev => !prev);
                 setIsDatePickerOpen(false);
               }}
-              className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold border border-zinc-200/80 dark:border-zinc-700/80 bg-zinc-50 dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 transition shadow-2xs cursor-pointer active:scale-95 truncate max-w-[110px] sm:max-w-[140px]"
-              title="Choose Payslip Theme"
+              className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold border border-zinc-200/80 dark:border-zinc-700/80 bg-zinc-50 dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 transition shadow-2xs cursor-pointer active:scale-95 truncate max-w-[110px] sm:max-w-[140px] disabled:opacity-50 disabled:cursor-not-allowed"
+              title={isReadOnly ? 'Theme switching disabled in offline read-only mode' : 'Choose Payslip Theme'}
             >
               <span 
                 className="w-3 h-3 rounded-full border border-black/15 shrink-0 shadow-2xs" 
@@ -518,7 +526,7 @@ export const MobilePayslipPrintView: React.FC<MobilePayslipPrintViewProps> = ({
             </button>
 
             {/* Theme Dropdown Popover */}
-            {isThemePickerOpen && (
+            {isThemePickerOpen && !isReadOnly && (
               <div className="absolute right-0 top-full mt-2 w-72 bg-white dark:bg-[#18181b] border border-zinc-200/90 dark:border-zinc-800/90 rounded-2xl shadow-2xl p-2.5 z-50 text-xs space-y-2 animate-in fade-in zoom-in-95 duration-150 max-h-[75vh] overflow-y-auto select-none">
                 {/* User's Saved Themes from Payslip Studio */}
                 {savedPresets.length > 0 && (
@@ -536,6 +544,7 @@ export const MobilePayslipPrintView: React.FC<MobilePayslipPrintViewProps> = ({
                             key={preset.id}
                             type="button"
                             onClick={() => {
+                              if (isReadOnly) return;
                               onUpdatePayslipDesign(preset.design);
                               setIsThemePickerOpen(false);
                             }}
@@ -574,6 +583,7 @@ export const MobilePayslipPrintView: React.FC<MobilePayslipPrintViewProps> = ({
                           key={theme.name}
                           type="button"
                           onClick={() => {
+                            if (isReadOnly) return;
                             onUpdatePayslipDesign(theme.config);
                             setIsThemePickerOpen(false);
                           }}
@@ -704,7 +714,7 @@ export const MobilePayslipPrintView: React.FC<MobilePayslipPrintViewProps> = ({
         {isSpeedDialOpen && (
           <div className="flex flex-col items-end gap-2 mb-1 animate-in slide-in-from-bottom-2 fade-in duration-200">
             {/* Action 1: Email Payslips */}
-            {onEmailPayslips && (
+            {!isReadOnly && onEmailPayslips && (
               <button
                 type="button"
                 onClick={() => {
@@ -731,41 +741,43 @@ export const MobilePayslipPrintView: React.FC<MobilePayslipPrintViewProps> = ({
             )}
 
             {/* Action 2: WhatsApp Studio */}
-            <button
-              type="button"
-              onClick={() => {
-                setIsSpeedDialOpen(false);
-                if (onWhatsAppPayslips) {
-                  onWhatsAppPayslips({
-                    selectedEmployeeIds: checkedEmployeeIds.length > 0
-                      ? checkedEmployeeIds
-                      : previewItem?.employeeId
-                        ? [previewItem.employeeId]
-                        : [],
-                    selectedMonthKeys: selectedMonthKeys,
-                    year: printYear,
-                  });
-                } else if (previewItem) {
-                  const targetEmp = employees.find(e => e.id === previewItem.employeeId);
-                  openWhatsAppPayslipChat({
-                    item: previewItem,
-                    company,
-                    monthLabel: periodLabel || monthLabel,
-                    year: printYear,
-                    phone: targetEmp?.phone,
-                    config: payslipDesign,
-                  }, true);
-                }
-              }}
-              className="flex items-center gap-2.5 group cursor-pointer active:scale-95 transition-all outline-none"
-            >
-              <span className="px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#18181b]/95 border border-zinc-200/80 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 text-[11px] font-medium shadow-sm backdrop-blur-md">
-                WhatsApp Studio
-              </span>
-              <div className="w-10 h-10 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-md flex items-center justify-center transition-transform group-hover:scale-105">
-                <MessageCircle className="w-4 h-4" />
-              </div>
-            </button>
+            {!isReadOnly && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSpeedDialOpen(false);
+                  if (onWhatsAppPayslips) {
+                    onWhatsAppPayslips({
+                      selectedEmployeeIds: checkedEmployeeIds.length > 0
+                        ? checkedEmployeeIds
+                        : previewItem?.employeeId
+                          ? [previewItem.employeeId]
+                          : [],
+                      selectedMonthKeys: selectedMonthKeys,
+                      year: printYear,
+                    });
+                  } else if (previewItem) {
+                    const targetEmp = employees.find(e => e.id === previewItem.employeeId);
+                    openWhatsAppPayslipChat({
+                      item: previewItem,
+                      company,
+                      monthLabel: periodLabel || monthLabel,
+                      year: printYear,
+                      phone: targetEmp?.phone,
+                      config: payslipDesign,
+                    }, true);
+                  }
+                }}
+                className="flex items-center gap-2.5 group cursor-pointer active:scale-95 transition-all outline-none"
+              >
+                <span className="px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#18181b]/95 border border-zinc-200/80 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 text-[11px] font-medium shadow-sm backdrop-blur-md">
+                  WhatsApp Studio
+                </span>
+                <div className="w-10 h-10 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-md flex items-center justify-center transition-transform group-hover:scale-105">
+                  <MessageCircle className="w-4 h-4" />
+                </div>
+              </button>
+            )}
 
             {/* Action 3: Print Payslips */}
             <button
@@ -827,7 +839,7 @@ export const MobilePayslipPrintView: React.FC<MobilePayslipPrintViewProps> = ({
                 </p>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <fieldset disabled={isReadOnly} className="app-readonly-fieldset flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={handleSelectAllColumns}
@@ -851,18 +863,11 @@ export const MobilePayslipPrintView: React.FC<MobilePayslipPrintViewProps> = ({
                 >
                   Clear
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setIsColumnsModalOpen(false)}
-                  className="w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer ml-1"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+              </fieldset>
             </div>
 
             {/* Scrollable Column Checkbox Groups */}
-            <div className="space-y-3.5 overflow-y-auto flex-1 pr-1">
+            <fieldset disabled={isReadOnly} className="app-readonly-fieldset space-y-3.5 overflow-y-auto flex-1 pr-1 min-w-0">
               {[
                 { sectionId: 'employee_meta', title: 'Employee Information' },
                 { sectionId: 'earnings', title: 'Earnings Components' },
@@ -913,7 +918,7 @@ export const MobilePayslipPrintView: React.FC<MobilePayslipPrintViewProps> = ({
                   </div>
                 );
               })}
-            </div>
+            </fieldset>
 
             {/* Bottom Done Button */}
             <button
@@ -951,14 +956,6 @@ export const MobilePayslipPrintView: React.FC<MobilePayslipPrintViewProps> = ({
                   className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 text-zinc-700 dark:text-zinc-300 transition cursor-pointer"
                 >
                   {checkedEmployeeIds.length === computedItems.length ? 'Uncheck All' : 'Check All'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsStaffPickerOpen(false)}
-                  className="w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
                 </button>
               </div>
             </div>

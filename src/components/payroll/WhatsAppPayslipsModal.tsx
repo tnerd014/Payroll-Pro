@@ -102,6 +102,7 @@ interface WhatsAppPayslipsModalProps {
   snapshots?: PayrollSnapshot[];
   payrollVariables?: PayrollVariables;
   payeTaxVariables?: PayeTaxVariables;
+  isReadOnly?: boolean;
 }
 
 export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
@@ -128,6 +129,7 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
   snapshots = [],
   payrollVariables,
   payeTaxVariables,
+  isReadOnly = false,
 }) => {
   const effectiveYear = initialContext?.year || year;
   const selectedMonthKeys = useMemo(() => {
@@ -423,6 +425,7 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
   };
 
   const handleSaveInlinePhone = (empId: string) => {
+    if (isReadOnly) return;
     const cleanPhone = tempPhoneVal.trim();
     setRecipients(prev => prev.map(r => {
       if (r.employeeId === empId) {
@@ -449,6 +452,7 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
 
   // Test Dispatch
   const handleSendTest = async () => {
+    if (isReadOnly) return;
     const cleanPhone = formatPhoneNumberForWhatsApp(testPhoneNumber);
     if (!cleanPhone || cleanPhone.length < 10) {
       setTestFeedback({ type: 'error', message: 'Enter a valid test WhatsApp phone number.' });
@@ -503,6 +507,7 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
 
   // Single Dispatch
   const handleResendSingle = async (rec: WhatsAppRecipientState) => {
+    if (isReadOnly) return;
     if (!canDispatch) {
       alert(`Cannot dispatch payslip: ${effectivePeriodLabel} payroll has not been finalized and locked yet. Please finalize and lock the payroll cycle before dispatching.`);
       return;
@@ -593,6 +598,7 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
 
   // Bulk Dispatch Loop
   const handleStartDispatch = async () => {
+    if (isReadOnly) return;
     if (!canDispatch) {
       alert(`Cannot dispatch payslips: ${effectivePeriodLabel} payroll has not been finalized and locked yet. Please finalize and lock the payroll cycle before dispatching.`);
       return;
@@ -807,16 +813,6 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
                 <span className="hidden sm:inline">Settings</span>
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isSending}
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer shrink-0 ml-1 disabled:opacity-40"
-              title="Close (Esc)"
-            >
-              <X className="w-4 h-4" />
-            </button>
           </div>
         </div>
 
@@ -847,10 +843,12 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
                 {onUpdateWhatsAppSettings && (
                   <button
                     type="button"
+                    disabled={isReadOnly}
                     onClick={() => {
+                      if (isReadOnly) return;
                       onUpdateWhatsAppSettings({ enabled: true, isActive: true });
                     }}
-                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-lg font-medium text-[11px] shrink-0 transition shadow-2xs cursor-pointer"
+                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-lg font-medium text-[11px] shrink-0 transition shadow-2xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     Enable WhatsApp
                   </button>
@@ -1221,7 +1219,7 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
                           </td>
 
                           <td className="py-2.5 px-3">
-                            {isEditing ? (
+                            {isEditing && !isReadOnly ? (
                               <div className="flex items-center gap-1.5">
                                 <input
                                   type="text"
@@ -1229,16 +1227,18 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
                                   onChange={e => setTempPhoneVal(e.target.value)}
                                   placeholder="08012345678"
                                   autoFocus
+                                  disabled={isReadOnly}
                                   onKeyDown={e => {
                                     if (e.key === 'Enter') handleSaveInlinePhone(r.employeeId);
                                     if (e.key === 'Escape') setEditingEmpId(null);
                                   }}
-                                  className="px-2 py-0.5 text-xs bg-zinc-50 dark:bg-zinc-900 border border-emerald-500 rounded focus:outline-none w-40"
+                                  className="px-2 py-0.5 text-xs bg-zinc-50 dark:bg-zinc-900 border border-emerald-500 rounded focus:outline-none w-40 disabled:opacity-50"
                                 />
                                 <button
                                   type="button"
+                                  disabled={isReadOnly}
                                   onClick={() => handleSaveInlinePhone(r.employeeId)}
-                                  className="p-1 rounded bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
+                                  className="p-1 rounded bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer disabled:opacity-40"
                                   title="Save Phone"
                                 >
                                   <Check className="w-3 h-3" />
@@ -1264,17 +1264,19 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
                                     No Phone Set
                                   </span>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingEmpId(r.employeeId);
-                                    setTempPhoneVal(r.phone);
-                                  }}
-                                  className="opacity-0 group-hover:opacity-100 p-0.5 text-zinc-400 hover:text-emerald-600 transition cursor-pointer"
-                                  title="Edit / Add Phone"
-                                >
-                                  <Edit2 className="w-3 h-3" />
-                                </button>
+                                {!isReadOnly && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingEmpId(r.employeeId);
+                                      setTempPhoneVal(r.phone);
+                                    }}
+                                    className="opacity-0 group-hover:opacity-100 p-0.5 text-zinc-400 hover:text-emerald-600 transition cursor-pointer"
+                                    title="Edit / Add Phone"
+                                  >
+                                    <Edit2 className="w-3 h-3" />
+                                  </button>
+                                )}
                               </div>
                             )}
                           </td>
@@ -1370,7 +1372,7 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
                                   {hasPhone && (
                                     <button
                                       type="button"
-                                      disabled={!isLocked || isSending || resendingEmpId === r.employeeId}
+                                      disabled={isReadOnly || !isLocked || isSending || resendingEmpId === r.employeeId}
                                       onClick={() => {
                                         setActiveActionMenuId(null);
                                         setMenuCoords(null);
@@ -1403,13 +1405,15 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
                                   {/* Edit Phone */}
                                   <button
                                     type="button"
+                                    disabled={isReadOnly}
                                     onClick={() => {
+                                      if (isReadOnly) return;
                                       setActiveActionMenuId(null);
                                       setMenuCoords(null);
                                       setEditingEmpId(r.employeeId);
                                       setTempPhoneVal(r.phone);
                                     }}
-                                    className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 transition cursor-pointer"
+                                    className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
                                   >
                                     <Edit2 className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
                                     <span>{hasPhone ? 'Edit Phone' : 'Add Phone'}</span>
@@ -1477,7 +1481,7 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
                         <div className="mt-2.5 pt-2 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between gap-2">
                           {/* Phone */}
                           <div className="flex-1 min-w-0">
-                            {isEditing ? (
+                            {isEditing && !isReadOnly ? (
                               <div className="flex items-center gap-1">
                                 <input
                                   type="text"
@@ -1485,16 +1489,18 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
                                   onChange={e => setTempPhoneVal(e.target.value)}
                                   placeholder="08012345678"
                                   autoFocus
+                                  disabled={isReadOnly}
                                   onKeyDown={e => {
                                     if (e.key === 'Enter') handleSaveInlinePhone(r.employeeId);
                                     if (e.key === 'Escape') setEditingEmpId(null);
                                   }}
-                                  className="px-2 py-1 text-xs bg-zinc-50 dark:bg-zinc-900 border border-emerald-500 rounded focus:outline-none w-full"
+                                  className="px-2 py-1 text-xs bg-zinc-50 dark:bg-zinc-900 border border-emerald-500 rounded focus:outline-none w-full disabled:opacity-50"
                                 />
                                 <button
                                   type="button"
+                                  disabled={isReadOnly}
                                   onClick={() => handleSaveInlinePhone(r.employeeId)}
-                                  className="p-1 rounded bg-emerald-600 text-white shrink-0 cursor-pointer"
+                                  className="p-1 rounded bg-emerald-600 text-white shrink-0 cursor-pointer disabled:opacity-40"
                                 >
                                   <Check className="w-3.5 h-3.5" />
                                 </button>
@@ -1517,17 +1523,19 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
                                     No Phone
                                   </span>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingEmpId(r.employeeId);
-                                    setTempPhoneVal(r.phone);
-                                  }}
-                                  className="p-1 text-zinc-400 hover:text-emerald-600 transition shrink-0 cursor-pointer"
-                                  title="Edit Phone"
-                                >
-                                  <Edit2 className="w-3 h-3" />
-                                </button>
+                                {!isReadOnly && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingEmpId(r.employeeId);
+                                      setTempPhoneVal(r.phone);
+                                    }}
+                                    className="p-1 text-zinc-400 hover:text-emerald-600 transition shrink-0 cursor-pointer"
+                                    title="Edit Phone"
+                                  >
+                                    <Edit2 className="w-3 h-3" />
+                                  </button>
+                                )}
                               </div>
                             )}
                           </div>
@@ -1549,8 +1557,8 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleResendSingle(r)}
-                                disabled={!isLocked || isSending}
-                                className="p-1.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50 hover:bg-emerald-100 transition cursor-pointer"
+                                disabled={isReadOnly || !isLocked || isSending}
+                                className="p-1.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50 hover:bg-emerald-100 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                 title="Send WhatsApp"
                               >
                                 <Send className="w-3 h-3" />
@@ -1593,7 +1601,7 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
             <button
               type="button"
               onClick={handleStartDispatch}
-              disabled={isSending || selectedCount === 0 || !canDispatch}
+              disabled={isReadOnly || isSending || selectedCount === 0 || !canDispatch}
               className={`flex items-center gap-1.5 px-3.5 sm:px-4 py-1.5 rounded-md text-xs font-semibold shadow-xs transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
                 !canDispatch
                   ? 'bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
@@ -1645,13 +1653,6 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setHistoryTarget(null)}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
 
             <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/20 text-xs space-y-2">
@@ -1717,13 +1718,6 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
                   </h3>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowTemplateModal(false)}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
 
             <div className="p-5 space-y-4 overflow-y-auto text-xs">
@@ -1764,14 +1758,15 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
                     type="text"
                     value={testPhoneNumber}
                     onChange={e => setTestPhoneNumber(e.target.value)}
+                    disabled={isReadOnly}
                     placeholder="e.g. 08012345678"
-                    className="flex-1 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100"
+                    className="flex-1 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 disabled:opacity-50"
                   />
                   <button
                     type="button"
                     onClick={handleSendTest}
-                    disabled={testSending}
-                    className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs transition disabled:opacity-40 whitespace-nowrap flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    disabled={isReadOnly || testSending}
+                    className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs transition disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
                     {testSending ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Send className="w-3 h-3" />}
                     <span>{testSending ? 'Sending...' : 'Send Test'}</span>

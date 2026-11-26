@@ -79,6 +79,8 @@ import { MONTHS } from '../../store/usePayrollStore';
 import { CompanyAuditAndTeamTab } from './CompanyAuditAndTeamTab';
 import { SMTP_PRESETS, testEmailServiceConnection } from '../../services/emailService';
 import { testWhatsAppConnection } from '../../services/whatsappService';
+import { SchemeRulesModal } from './SchemeRulesModal';
+import { summarizeSchemeRules } from '../../utils/schemeRulesEngine';
 
 export type SettingsTab = 'branding' | 'tax' | 'excel' | 'email' | 'whatsapp' | 'audit_team' | 'reset';
 
@@ -173,6 +175,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const isAdmin = currentUser ? currentUser.role === 'Admin' : true;
   const isAuditor = currentUser?.role === 'Auditor';
+  const isWriteDisabled = isAuditor || isReadOnly;
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
     if ((initialTab === 'audit_team' || initialTab === 'reset' || initialTab === 'email' || initialTab === 'whatsapp') && !isAdmin) return 'branding';
     return initialTab;
@@ -271,6 +274,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isWriteDisabled) return;
     const file = e.target.files?.[0];
     if (file) {
       const reader = new FileReader();
@@ -542,6 +546,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleResetTaxDefaults = () => {
+    if (isWriteDisabled) return;
     if (confirm('Reset all allowance variables and PAYE tax brackets to Nigerian statutory defaults?')) {
       setPv(DEFAULT_PAYROLL_VARIABLES);
       setTv(DEFAULT_PAYE_VARIABLES);
@@ -551,6 +556,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleAddBracket = () => {
+    if (isWriteDisabled) return;
     const newId = `tier_${Date.now()}`;
     const newBracket: TaxBracket = {
       id: newId,
@@ -565,6 +571,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleRemoveBracket = (id: string) => {
+    if (isWriteDisabled) return;
     if (tv.taxBrackets.length <= 1) {
       alert('You must have at least one tax bracket');
       return;
@@ -588,6 +595,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleAddDept = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (isWriteDisabled) return;
     const trimmed = newDepartmentName.trim().toUpperCase();
     if (!trimmed) return;
     if (departments.some(d => d.toLowerCase() === trimmed.toLowerCase())) {
@@ -600,11 +608,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleStartEditDept = (dept: string) => {
+    if (isWriteDisabled) return;
     setEditingDept(dept);
     setEditingDeptValue(dept);
   };
 
   const handleSaveEditDept = (oldDept: string) => {
+    if (isWriteDisabled) {
+      setEditingDept(null);
+      return;
+    }
     const trimmed = editingDeptValue.trim().toUpperCase();
     if (!trimmed) {
       setEditingDept(null);
@@ -622,6 +635,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleDeleteDept = (dept: string) => {
+    if (isWriteDisabled) return;
     const assignedStaffCount = employees.filter(
       e => (e.department || '').toLowerCase() === dept.toLowerCase()
     ).length;
@@ -651,6 +665,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     : DEFAULT_EMPLOYMENT_TYPE_RULES;
 
   const handleToggleRulePaye = (ruleId: string) => {
+    if (isWriteDisabled) return;
     const updated = activeEmploymentRules.map(r =>
       r.id === ruleId ? { ...r, hasPayeDefault: !r.hasPayeDefault } : r
     );
@@ -661,6 +676,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleToggleRulePension = (ruleId: string) => {
+    if (isWriteDisabled) return;
     const updated = activeEmploymentRules.map(r =>
       r.id === ruleId ? { ...r, hasPensionDefault: !r.hasPensionDefault } : r
     );
@@ -672,6 +688,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleAddEmploymentRule = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isWriteDisabled) return;
     const trimmed = newTypeName.trim();
     if (!trimmed) return;
     if (activeEmploymentRules.some(r => r.name.toLowerCase() === trimmed.toLowerCase())) {
@@ -696,6 +713,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleDeleteEmploymentRule = (ruleId: string) => {
+    if (isWriteDisabled) return;
     const target = activeEmploymentRules.find(r => r.id === ruleId);
     if (!target) return;
     if (confirm(`Remove the employment type "${target.name}"? Existing employees assigned to this type will retain their current settings.`)) {
@@ -721,6 +739,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setSchemeFeedback(msg);
     setTimeout(() => setSchemeFeedback(null), 3000);
   };
+  const [rulesModalScheme, setRulesModalScheme] = useState<ContributionScheme | null>(null);
 
   const activeSchemes: ContributionScheme[] = useMemo(() => {
     return Array.isArray(contributionSchemes) ? contributionSchemes : [];
@@ -889,6 +908,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleExcelFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isWriteDisabled) return;
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -907,6 +927,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleConfirmImport = () => {
+    if (isWriteDisabled) return;
     if (!parsedData || parsedData.length === 0) return;
     onImportEmployees(parsedData, importMode, importScope);
     setIsImportModalOpen(false);
@@ -1228,7 +1249,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   id="settings-logo-upload"
                 />
 
-                {!isAuditor && (
+                {!isWriteDisabled && (
                   <div className="flex items-center gap-2 pt-2">
                     <label
                       htmlFor="settings-logo-upload"
@@ -1276,7 +1297,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           {/* Company Details Card */}
-          <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-5 space-y-4">
+          <fieldset disabled={isWriteDisabled} className="app-readonly-fieldset bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-5 space-y-4">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-2">
               Organization Details
             </h2>
@@ -1338,7 +1359,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
               </div>
             </div>
-          </div>
+          </fieldset>
 
           {/* Software Updates & App Information */}
           <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-5 space-y-3">
@@ -1396,7 +1417,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* ================= TAB 2: TAX & VARIABLES ================= */}
       {activeTab === 'tax' && (
-        <div className="space-y-6 max-w-4xl">
+        <fieldset disabled={isWriteDisabled} className="app-readonly-fieldset space-y-6 max-w-4xl border-0 p-0 m-0 min-w-0">
 
           {/* Salary Calculation Model (Minimalist) */}
           <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-4 space-y-3">
@@ -1410,12 +1431,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {/* Option 1: Gross-to-Net */}
               <button
                 type="button"
+                disabled={isWriteDisabled}
+                title={isReadOnly ? 'Changing calculation mode is disabled while offline' : isAuditor ? 'Auditor role has read-only access' : undefined}
                 onClick={() => {
+                  if (isWriteDisabled) return;
                   const updated = { ...pv, salaryCalculationMode: 'gross-to-net' as const };
                   setPv(updated);
                   onUpdatePayrollVariables(updated);
                 }}
-                className={`text-left p-3.5 rounded-md border transition flex items-center justify-between gap-3 ${(pv.salaryCalculationMode || 'gross-to-net') === 'gross-to-net'
+                className={`text-left p-3.5 rounded-md border transition flex items-center justify-between gap-3 disabled:opacity-50 disabled:cursor-not-allowed ${(pv.salaryCalculationMode || 'gross-to-net') === 'gross-to-net'
                   ? 'bg-zinc-50 dark:bg-zinc-800/80 border-blue-500 dark:border-blue-400 shadow-2xs'
                   : 'bg-white dark:bg-[#141418] border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
                   }`}
@@ -1446,12 +1470,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {/* Option 2: Net-to-Gross */}
               <button
                 type="button"
+                disabled={isWriteDisabled}
+                title={isReadOnly ? 'Changing calculation mode is disabled while offline' : isAuditor ? 'Auditor role has read-only access' : undefined}
                 onClick={() => {
+                  if (isWriteDisabled) return;
                   const updated = { ...pv, salaryCalculationMode: 'net-to-gross' as const };
                   setPv(updated);
                   onUpdatePayrollVariables(updated);
                 }}
-                className={`text-left p-3.5 rounded-md border transition flex items-center justify-between gap-3 ${(pv.salaryCalculationMode || 'gross-to-net') === 'net-to-gross'
+                className={`text-left p-3.5 rounded-md border transition flex items-center justify-between gap-3 disabled:opacity-50 disabled:cursor-not-allowed ${(pv.salaryCalculationMode || 'gross-to-net') === 'net-to-gross'
                   ? 'bg-zinc-50 dark:bg-zinc-800/80 border-amber-500 dark:border-amber-400 shadow-2xs'
                   : 'bg-white dark:bg-[#141418] border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
                   }`}
@@ -1501,11 +1528,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </p>
               </div>
 
-              <label className="relative inline-flex items-center cursor-pointer shrink-0">
+              <label
+                className={`relative inline-flex items-center shrink-0 ${isWriteDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                title={isReadOnly ? 'Changing proration is disabled while offline' : isAuditor ? 'Auditor role has read-only access' : undefined}
+              >
                 <input
                   type="checkbox"
+                  disabled={isWriteDisabled}
                   checked={Boolean(pv.prorateMidMonth)}
                   onChange={(e) => {
+                    if (isWriteDisabled) return;
                     const updated = { ...pv, prorateMidMonth: e.target.checked };
                     setPv(updated);
                     onUpdatePayrollVariables(updated);
@@ -1545,13 +1577,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 type="text"
                 value={newDepartmentName}
                 onChange={e => setNewDepartmentName(e.target.value)}
-                placeholder="Enter department name (e.g. MARKETING, AUDIT, LOGISTICS)..."
-                className="flex-1 bg-zinc-50 dark:bg-zinc-900/80 app-subtle-surface border border-zinc-200 dark:border-zinc-800 rounded px-3 py-2 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-none focus:border-zinc-400 uppercase tracking-wide placeholder:normal-case"
+                disabled={isWriteDisabled}
+                placeholder={isReadOnly ? 'Adding departments is disabled while offline' : 'Enter department name (e.g. MARKETING, AUDIT, LOGISTICS)...'}
+                className="flex-1 bg-zinc-50 dark:bg-zinc-900/80 app-subtle-surface border border-zinc-200 dark:border-zinc-800 rounded px-3 py-2 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-none focus:border-zinc-400 uppercase tracking-wide placeholder:normal-case disabled:opacity-50 disabled:cursor-not-allowed"
               />
               <button
                 type="submit"
-                disabled={isAuditor || isReadOnly || !newDepartmentName.trim()}
-                title={isReadOnly ? 'Adding departments is disabled while offline' : undefined}
+                disabled={isWriteDisabled || !newDepartmentName.trim()}
+                title={isReadOnly ? 'Adding departments is disabled while offline' : isAuditor ? 'Auditor role has read-only access' : undefined}
                 className="flex items-center gap-1.5 px-3 py-2 app-primary-btn rounded font-medium text-xs disabled:opacity-40 disabled:cursor-not-allowed transition whitespace-nowrap cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -1628,24 +1661,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 {assignedStaffCount} {assignedStaffCount === 1 ? 'employee' : 'employees'}
                               </span>
 
-                              <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleStartEditDept(dept)}
-                                  className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 transition"
-                                  title={`Edit ${dept}`}
-                                >
-                                  <Edit2 className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteDept(dept)}
-                                  className="p-1 text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 rounded hover:bg-rose-50 dark:hover:bg-rose-950/30 transition"
-                                  title={`Delete ${dept}`}
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
+                              {!isWriteDisabled && (
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStartEditDept(dept)}
+                                    className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
+                                    title={`Edit ${dept}`}
+                                  >
+                                    <Edit2 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteDept(dept)}
+                                    className="p-1 text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 rounded hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer"
+                                    title={`Delete ${dept}`}
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           </>
                         )}
@@ -1717,12 +1752,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         {/* PAYE Demarcation Toggle */}
                         <button
                           type="button"
+                          disabled={isWriteDisabled}
                           onClick={() => handleToggleRulePaye(rule.id)}
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition ${rule.hasPayeDefault
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition disabled:opacity-50 disabled:cursor-not-allowed ${rule.hasPayeDefault
                             ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
                             : 'bg-zinc-100 dark:bg-zinc-800/80 app-subtle-surface text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-800'
                             }`}
-                          title={`Click to ${rule.hasPayeDefault ? 'exempt' : 'enable'} PAYE tax by default for ${rule.name}`}
+                          title={isReadOnly ? 'Editing rules is disabled while offline' : isAuditor ? 'Auditor role has read-only access' : `Click to ${rule.hasPayeDefault ? 'exempt' : 'enable'} PAYE tax by default for ${rule.name}`}
                         >
                           {rule.hasPayeDefault ? (
                             <>
@@ -1740,12 +1776,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         {/* Pension Demarcation Toggle */}
                         <button
                           type="button"
+                          disabled={isWriteDisabled}
                           onClick={() => handleToggleRulePension(rule.id)}
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition ${rule.hasPensionDefault
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition disabled:opacity-50 disabled:cursor-not-allowed ${rule.hasPensionDefault
                             ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/60'
                             : 'bg-zinc-100 dark:bg-zinc-800/80 app-subtle-surface text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-800'
                             }`}
-                          title={`Click to ${rule.hasPensionDefault ? 'exempt' : 'enable'} statutory pension by default for ${rule.name}`}
+                          title={isReadOnly ? 'Editing rules is disabled while offline' : isAuditor ? 'Auditor role has read-only access' : `Click to ${rule.hasPensionDefault ? 'exempt' : 'enable'} statutory pension by default for ${rule.name}`}
                         >
                           {rule.hasPensionDefault ? (
                             <>
@@ -1761,11 +1798,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </button>
 
                         {/* Delete Custom Rule */}
-                        {!isCoreType && (
+                        {!isCoreType && !isWriteDisabled && (
                           <button
                             type="button"
                             onClick={() => handleDeleteEmploymentRule(rule.id)}
-                            className="p-1.5 text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 rounded hover:bg-rose-50 dark:hover:bg-rose-950/30 transition"
+                            className="p-1.5 text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 rounded hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer"
                             title={`Delete "${rule.name}" category`}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1779,7 +1816,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             {/* Add Custom Employment Category Form */}
-            {!isAuditor && (
+            {!isWriteDisabled && (
               <form onSubmit={handleAddEmploymentRule} className="bg-zinc-50/70 dark:bg-zinc-900/40 app-subtle-surface border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-2.5">
                 <span className="font-semibold text-zinc-700 dark:text-zinc-300 text-xs flex items-center gap-1.5">
                   <Plus className="w-3.5 h-3.5 text-zinc-500" />
@@ -1952,6 +1989,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   {scheme.description}
                                 </p>
                               )}
+                              {(() => {
+                                const ruleTags = summarizeSchemeRules(scheme);
+                                if (ruleTags.length === 0) return null;
+                                return (
+                                  <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+                                    {ruleTags.map(tag => (
+                                      <span
+                                        key={tag}
+                                        className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/50"
+                                      >
+                                        {tag}
+                                      </span>
+                                    ))}
+                                  </div>
+                                );
+                              })()}
                             </div>
 
                             <div className="flex items-center gap-2 shrink-0">
@@ -1961,6 +2014,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                               {!isAuditor && !isReadOnly && (
                                 <>
+                                  <button
+                                    type="button"
+                                    onClick={() => setRulesModalScheme(scheme)}
+                                    className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/60 rounded hover:bg-indigo-100/80 dark:hover:bg-indigo-900/50 transition cursor-pointer"
+                                    title={`Configure rules & remittance for "${scheme.name}"`}
+                                  >
+                                    <Sliders className="w-3 h-3" />
+                                    <span>Rules</span>
+                                  </button>
                                   {!scheme.isDefault && (
                                     <button
                                       type="button"
@@ -2226,8 +2288,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               <button
                 type="button"
+                disabled={isWriteDisabled}
                 onClick={handleAddBracket}
-                className="flex items-center gap-1 px-2.5 py-1 text-xs app-subtle-surface border border-zinc-200 dark:border-zinc-800 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 transition"
+                title={isReadOnly ? 'Editing tax brackets is disabled while offline' : isAuditor ? 'Auditor role has read-only access' : undefined}
+                className="flex items-center gap-1 px-2.5 py-1 text-xs app-subtle-surface border border-zinc-200 dark:border-zinc-800 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 transition disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Tier</span>
@@ -2290,14 +2354,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </div>
                       </td>
                       <td className="p-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveBracket(bracket.id)}
-                          className="p-1 text-zinc-400 hover:text-rose-500 rounded transition"
-                          title="Remove bracket"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {!isWriteDisabled && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveBracket(bracket.id)}
+                            className="p-1 text-zinc-400 hover:text-rose-500 rounded transition cursor-pointer"
+                            title="Remove bracket"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -2340,7 +2406,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           </div>
 
-        </div>
+        </fieldset>
       )}
 
       {/* ================= TAB 3: EXCEL SYNC ================= */}
@@ -2410,7 +2476,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="hidden"
                     id="settings-excel-import-file"
                   />
-                  {!isAuditor && (
+                  {!isWriteDisabled && (
                     <label
                       htmlFor="settings-excel-import-file"
                       className="flex items-center justify-center gap-1.5 px-3 py-2.5 app-primary-btn rounded-lg font-medium text-xs cursor-pointer transition text-center"
@@ -2594,7 +2660,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* ================= TAB: EMAIL DELIVERY & AUTOMATION ================= */}
       {activeTab === 'email' && isAdmin && (
-        <div className="space-y-6 max-w-4xl">
+        <fieldset disabled={isWriteDisabled} className="app-readonly-fieldset space-y-6 max-w-4xl border-0 p-0 m-0 min-w-0">
 
           {/* Header & Save Action Bar */}
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-zinc-200 dark:border-zinc-800">
@@ -3010,12 +3076,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
           </div>
 
-        </div>
+        </fieldset>
       )}
 
       {/* ================= TAB: WHATSAPP DISPATCH SETTINGS ================= */}
       {activeTab === 'whatsapp' && isAdmin && (
-        <div className="space-y-6 max-w-4xl select-none">
+        <fieldset disabled={isWriteDisabled} className="app-readonly-fieldset space-y-6 max-w-4xl select-none border-0 p-0 m-0 min-w-0">
 
           {/* Header banner */}
           <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-5">
@@ -3441,7 +3507,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
           </div>
 
-        </div>
+        </fieldset>
       )}
 
       {/* ================= TAB: AUDIT TRAIL & TEAM ACCESS ================= */}
@@ -3858,6 +3924,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )}
 
 
+
+      {/* ================= SCHEME RULES MODAL ================= */}
+      <SchemeRulesModal
+        scheme={rulesModalScheme}
+        isReadOnly={isWriteDisabled}
+        onClose={() => setRulesModalScheme(null)}
+        onSave={(updated) => {
+          if (isWriteDisabled) return;
+          onSaveContributionScheme?.(updated);
+          showSchemeNotice(`Updated rules for "${updated.name}".`);
+        }}
+      />
 
       {/* ================= EXPORT SCOPE MODAL ================= */}
       <ExportScopeModal

@@ -119,8 +119,9 @@ export const MobileAnalyticsView: React.FC<MobileAnalyticsViewProps> = ({
     return Array.from(set).sort((a, b) => a - b);
   }, [snapshots]);
 
-  // Mobile Contributions state (synced to top period filter, with optional All-Time toggle)
+  // Mobile Contributions state (synced to top period filter, with optional All-Time toggle & Scheme filter)
   const [contribScope, setContribScope] = useState<string>('ALL');
+  const [contribSchemeFilter, setContribSchemeFilter] = useState<string>('ALL');
   const [contribAllTime, setContribAllTime] = useState<boolean>(false);
   const contribYear = activeYear;
   const contribMonthKey = activeMonthKey;
@@ -129,6 +130,24 @@ export const MobileAnalyticsView: React.FC<MobileAnalyticsViewProps> = ({
     : (rangeMode === 'single-month' ? 'month' : 'year');
 
   const schemeNameFallback = schemes[0]?.name || 'Staff Welfare Fund';
+
+  const effectiveContribSchemes = useMemo(() => {
+    const names = new Set<string>();
+    (schemes || []).forEach(s => { if (s.name?.trim()) names.add(s.name.trim()); });
+    (contributions || []).forEach(c => { if (c.schemeName?.trim()) names.add(c.schemeName.trim()); });
+    (payouts || []).forEach(p => { if (p.schemeName?.trim()) names.add(p.schemeName.trim()); });
+    return Array.from(names);
+  }, [schemes, contributions, payouts]);
+
+  const filteredContribsByScheme = useMemo(() => {
+    if (contribSchemeFilter === 'ALL') return contributions || [];
+    return (contributions || []).filter(c => (c.schemeName?.trim() || schemeNameFallback) === contribSchemeFilter);
+  }, [contributions, contribSchemeFilter, schemeNameFallback]);
+
+  const filteredPayoutsByScheme = useMemo(() => {
+    if (contribSchemeFilter === 'ALL') return payouts || [];
+    return (payouts || []).filter(p => (p.schemeName?.trim() || schemeNameFallback) === contribSchemeFilter);
+  }, [payouts, contribSchemeFilter, schemeNameFallback]);
 
   // Mobile selected employee
   const selectedContribEmployee = useMemo(() => {
@@ -140,10 +159,10 @@ export const MobileAnalyticsView: React.FC<MobileAnalyticsViewProps> = ({
   const mobileEmployeeStatement = useMemo(() => {
     if (!selectedContribEmployee) return { lines: [], totalInflow: 0, totalOutflow: 0, balance: 0 };
     const empId = selectedContribEmployee.id;
-    const empContribs = (contributions || []).filter(c => c.employeeId === empId);
-    const empPayouts = (payouts || []).filter(p => p.employeeId === empId);
+    const empContribs = filteredContribsByScheme.filter(c => c.employeeId === empId);
+    const empPayouts = filteredPayoutsByScheme.filter(p => p.employeeId === empId);
 
-    const events: Array<{ id: string; date: string; periodKey?: string; type: 'contribution' | 'payout'; amount: number; notes?: string }> = [];
+    const events: Array<{ id: string; date: string; periodKey?: string; type: 'contribution' | 'payout'; scheme: string; amount: number; notes?: string }> = [];
     empContribs.forEach(c => {
       let accountingDate = '';
       if (c.periodKey) {
@@ -157,10 +176,10 @@ export const MobileAnalyticsView: React.FC<MobileAnalyticsViewProps> = ({
       } else {
         accountingDate = new Date().toISOString();
       }
-      events.push({ id: c.id, date: accountingDate, periodKey: c.periodKey, type: 'contribution', amount: Number(c.amount) || 0, notes: c.notes });
+      events.push({ id: c.id, date: accountingDate, periodKey: c.periodKey, type: 'contribution', scheme: c.schemeName || schemeNameFallback, amount: Number(c.amount) || 0, notes: c.notes });
     });
     empPayouts.forEach(p => {
-      events.push({ id: p.id, date: p.payoutDate, type: 'payout', amount: Number(p.amount) || 0, notes: p.reason });
+      events.push({ id: p.id, date: p.payoutDate, type: 'payout', scheme: p.schemeName || schemeNameFallback, amount: Number(p.amount) || 0, notes: p.reason });
     });
     events.sort((a, b) => {
       const tA = new Date(a.date).getTime();
@@ -205,38 +224,51 @@ export const MobileAnalyticsView: React.FC<MobileAnalyticsViewProps> = ({
     const totalOutflow = filtered.reduce((s, l) => s + l.outflow, 0);
 
     return { lines: filtered, totalInflow, totalOutflow, balance: running };
-  }, [selectedContribEmployee, contributions, payouts, contribTimeframe, contribYear, contribMonthKey]);
+  }, [selectedContribEmployee, filteredContribsByScheme, filteredPayoutsByScheme, contribTimeframe, contribYear, contribMonthKey, schemeNameFallback]);
 
-  // Mobile contributing staff list
+  // Mobile contributing staff list (multi-scheme aware: one row per (employee, scheme))
   const mobileStaffContribList = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
+    const empMap = new Map<string, Employee>();
+    employees.forEach(e => empMap.set(e.id, e));
+
+    const matchesQuery = (emp: Employee, scheme: string) =>
+      !q ||
+      emp.code.toLowerCase().includes(q) ||
+      `${emp.firstName} ${emp.lastName}`.toLowerCase().includes(q) ||
+      scheme.toLowerCase().includes(q);
+
     if (contribTimeframe === 'month') {
       const pKey = `${contribYear}-${contribMonthKey}`;
-      return employees
-        .map(emp => {
-          const c = (contributions || []).find(item => item.employeeId === emp.id && item.periodKey === pKey);
-          const amount = Number(c?.amount) || 0;
-          return { emp, amount, scheme: c?.schemeName || schemeNameFallback };
+      return filteredContribsByScheme
+        .filter(item => item.periodKey === pKey && (Number(item.amount) || 0) > 0)
+        .map(item => {
+          const emp = empMap.get(item.employeeId);
+          if (!emp) return null;
+          const scheme = item.schemeName?.trim() || schemeNameFallback;
+          return { key: item.id, emp, amount: Number(item.amount) || 0, scheme };
         })
-        .filter(r => r.amount > 0 && (!q || r.emp.code.toLowerCase().includes(q) || `${r.emp.firstName} ${r.emp.lastName}`.toLowerCase().includes(q)));
-    } else if (contribTimeframe === 'all') {
-      return employees
-        .map(emp => {
-          const allContribs = (contributions || []).filter(item => item.employeeId === emp.id && Number(item.amount) > 0);
-          const totalAll = allContribs.reduce((s, item) => s + (Number(item.amount) || 0), 0);
-          return { emp, amount: totalAll, monthsCount: allContribs.length, scheme: allContribs[0]?.schemeName || schemeNameFallback };
-        })
-        .filter(r => r.amount > 0 && (!q || r.emp.code.toLowerCase().includes(q) || `${r.emp.firstName} ${r.emp.lastName}`.toLowerCase().includes(q)));
+        .filter((r): r is { key: string; emp: Employee; amount: number; scheme: string } => Boolean(r && matchesQuery(r.emp, r.scheme)));
     } else {
-      return employees
-        .map(emp => {
-          const yearContribs = (contributions || []).filter(item => item.employeeId === emp.id && item.periodKey.startsWith(`${contribYear}-`) && Number(item.amount) > 0);
-          const totalYear = yearContribs.reduce((s, item) => s + (Number(item.amount) || 0), 0);
-          return { emp, amount: totalYear, monthsCount: yearContribs.length, scheme: yearContribs[0]?.schemeName || schemeNameFallback };
-        })
-        .filter(r => r.amount > 0 && (!q || r.emp.code.toLowerCase().includes(q) || `${r.emp.firstName} ${r.emp.lastName}`.toLowerCase().includes(q)));
+      const pairTotals = new Map<string, { emp: Employee; scheme: string; amount: number; monthsCount: number }>();
+      filteredContribsByScheme.forEach(item => {
+        const amt = Number(item.amount) || 0;
+        if (amt <= 0) return;
+        if (contribTimeframe === 'year' && !item.periodKey.startsWith(`${contribYear}-`)) return;
+        const emp = empMap.get(item.employeeId);
+        if (!emp) return;
+        const scheme = item.schemeName?.trim() || schemeNameFallback;
+        const k = `${emp.id}::${scheme}`;
+        const existing = pairTotals.get(k) || { emp, scheme, amount: 0, monthsCount: 0 };
+        existing.amount += amt;
+        existing.monthsCount += 1;
+        pairTotals.set(k, existing);
+      });
+      return Array.from(pairTotals.entries())
+        .map(([key, val]) => ({ key, ...val }))
+        .filter(r => r.amount > 0 && matchesQuery(r.emp, r.scheme));
     }
-  }, [employees, contributions, contribTimeframe, contribYear, contribMonthKey, searchQuery, schemeNameFallback]);
+  }, [employees, filteredContribsByScheme, contribTimeframe, contribYear, contribMonthKey, searchQuery, schemeNameFallback]);
 
   // Mobile Absences State & Computations (synced to top period filter, with optional All-Time toggle)
   const [absenceScope, setAbsenceScope] = useState<string>('ALL');
@@ -1231,6 +1263,24 @@ export const MobileAnalyticsView: React.FC<MobileAnalyticsViewProps> = ({
               </select>
             </div>
 
+            {effectiveContribSchemes.length > 0 && (
+              <div>
+                <label className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
+                  Scheme
+                </label>
+                <select
+                  value={contribSchemeFilter}
+                  onChange={e => setContribSchemeFilter(e.target.value)}
+                  className="app-subtle-surface w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-medium text-zinc-900 dark:text-zinc-100"
+                >
+                  <option value="ALL">All Schemes ({effectiveContribSchemes.length})</option>
+                  {effectiveContribSchemes.map(name => (
+                    <option key={name} value={name}>{name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             {selectedContribEmployee && (
               <button
                 type="button"
@@ -1284,9 +1334,11 @@ export const MobileAnalyticsView: React.FC<MobileAnalyticsViewProps> = ({
                 ) : (
                   mobileEmployeeStatement.lines.map(l => (
                     <div key={l.id} className="app-surface-card bg-white dark:bg-[#121215] border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-3 flex justify-between items-center text-xs">
-                      <div>
-                        <div className="font-semibold text-zinc-900 dark:text-zinc-100">{l.periodLabel}</div>
-                        <div className="text-[10px] text-zinc-500 dark:text-zinc-400">{formatDate(l.date)} • {l.type}</div>
+                      <div className="min-w-0 pr-2">
+                        <div className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">{l.periodLabel}</div>
+                        <div className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">
+                          {l.scheme} • {formatDate(l.date)}
+                        </div>
                       </div>
                       <div className="text-right font-mono">
                         <div className={`font-bold ${l.type === 'contribution' ? 'text-zinc-900 dark:text-zinc-100' : 'text-emerald-600 dark:text-emerald-400'}`}>
@@ -1315,16 +1367,21 @@ export const MobileAnalyticsView: React.FC<MobileAnalyticsViewProps> = ({
               ) : (
                 mobileStaffContribList.map(r => (
                   <button
-                    key={r.emp.id}
+                    key={r.key}
                     type="button"
-                    onClick={() => setContribScope(r.emp.id)}
+                    onClick={() => {
+                      setContribScope(r.emp.id);
+                      if (contribSchemeFilter === 'ALL') setContribSchemeFilter(r.scheme);
+                    }}
                     className="app-surface-card w-full text-left bg-white dark:bg-[#121215] border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-3 flex justify-between items-center text-xs hover:border-zinc-400 transition cursor-pointer"
                   >
-                    <div>
-                      <div className="font-semibold text-zinc-900 dark:text-zinc-100">{r.emp.firstName} {r.emp.lastName}</div>
-                      <div className="text-[10px] text-zinc-500 dark:text-zinc-400">{r.emp.code} • {r.emp.department}</div>
+                    <div className="min-w-0 pr-2">
+                      <div className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">{r.emp.firstName} {r.emp.lastName}</div>
+                      <div className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">
+                        {r.scheme} • {r.emp.code}
+                      </div>
                     </div>
-                    <div className="text-right font-mono">
+                    <div className="text-right font-mono shrink-0">
                       <div className="font-bold text-zinc-900 dark:text-zinc-100">{formatNaira(r.amount)}</div>
                       <div className="text-[10px] text-indigo-600 dark:text-indigo-400 flex items-center justify-end gap-0.5">
                         <span>Statement</span>
@@ -1608,18 +1665,18 @@ export const MobileAnalyticsView: React.FC<MobileAnalyticsViewProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => setIsPrintAbsenceModalOpen(false)}
+                  className="app-surface-card px-3 py-1.5 border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 font-semibold text-xs rounded-lg transition cursor-pointer active:scale-95"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
                   onClick={() => window.print()}
                   className="app-primary-btn px-3 py-1.5 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-semibold text-xs rounded-lg flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsPrintAbsenceModalOpen(false)}
-                  className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-lg cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
                 </button>
               </div>
             </div>

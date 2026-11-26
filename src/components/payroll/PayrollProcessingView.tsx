@@ -1064,7 +1064,7 @@ export const PayrollProcessingView: React.FC<PayrollProcessingViewProps> = ({
                         {item.contributionDeduction && item.contributionDeduction > 0 ? (
                           <span
                             className="font-medium text-indigo-600 dark:text-indigo-400"
-                            title={item.contributionDetails?.[0]?.schemeName || 'Staff Welfare / Savings Contribution'}
+                            title={item.contributionDetails?.map(d => `${d.schemeName}: ${formatNaira(d.amount)}`).join(', ') || 'Staff Welfare / Savings Contribution'}
                           >
                             {formatNaira(item.contributionDeduction)}
                           </span>
@@ -1188,7 +1188,7 @@ export const PayrollProcessingView: React.FC<PayrollProcessingViewProps> = ({
           activeSnapshot={activeSnapshot}
           isLocked={isLocked}
           onSelectVersion={(vKey) => setSelectedVersionKey(vKey)}
-          onDeleteSnapshot={isAuditor ? undefined : handleDeleteSnapshot}
+          onDeleteSnapshot={isWriteDisabled ? undefined : handleDeleteSnapshot}
         />
       )}
 
@@ -1213,11 +1213,12 @@ export const PayrollProcessingView: React.FC<PayrollProcessingViewProps> = ({
           savedPresets={savedPresets}
           onSavePreset={onSavePreset}
           onDeletePreset={onDeletePreset}
-          onEmailPayslips={!isAuditor ? (ctx) => {
+          isReadOnly={isWriteDisabled}
+          onEmailPayslips={!isWriteDisabled ? (ctx) => {
             setEmailModalContext(ctx || null);
             setIsEmailPayslipsOpen(true);
           } : undefined}
-          onWhatsAppPayslips={!isAuditor ? (ctx) => {
+          onWhatsAppPayslips={!isWriteDisabled ? (ctx) => {
             setWhatsAppModalContext(ctx || null);
             setIsWhatsAppPayslipsOpen(true);
           } : undefined}
@@ -1252,6 +1253,7 @@ export const PayrollProcessingView: React.FC<PayrollProcessingViewProps> = ({
           snapshots={snapshots}
           payrollVariables={payrollVariables}
           payeTaxVariables={payeTaxVariables}
+          isReadOnly={isWriteDisabled}
         />
       )}
 
@@ -1283,6 +1285,7 @@ export const PayrollProcessingView: React.FC<PayrollProcessingViewProps> = ({
           snapshots={snapshots}
           payrollVariables={payrollVariables}
           payeTaxVariables={payeTaxVariables}
+          isReadOnly={isWriteDisabled}
         />
       )}
 
@@ -1306,11 +1309,12 @@ export const PayrollProcessingView: React.FC<PayrollProcessingViewProps> = ({
           savedPresets={savedPresets}
           onSavePreset={onSavePreset}
           onDeletePreset={onDeletePreset}
-          onEmailPayslips={!isAuditor ? (ctx) => {
+          isReadOnly={isWriteDisabled}
+          onEmailPayslips={!isWriteDisabled ? (ctx) => {
             setEmailModalContext(ctx || null);
             setIsEmailPayslipsOpen(true);
           } : undefined}
-          onWhatsAppPayslips={!isAuditor ? (ctx) => {
+          onWhatsAppPayslips={!isWriteDisabled ? (ctx) => {
             setWhatsAppModalContext(ctx || null);
             setIsWhatsAppPayslipsOpen(true);
           } : undefined}

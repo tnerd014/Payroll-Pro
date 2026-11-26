@@ -237,6 +237,7 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
     mode: 'payroll' | 'direct' | 'skip' | 'custom' | 'reset',
     customAmount?: number
   ) => {
+    if (isWriteDisabled) return;
     if (!onUpdateLoan) return;
     const existingHistory = (loan.history || []).filter(h => h.periodKey !== periodKey);
     const otherPaid = existingHistory.reduce((sum, h) => sum + (Number(h.amount) || 0), 0);
@@ -314,12 +315,14 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
   const [paymentNotes, setPaymentNotes] = useState<string>('');
 
   const openPaymentModal = (loan: EmployeeLoan) => {
+    if (isWriteDisabled) return;
     setPaymentModalLoan(loan);
     setPaymentAmount(loan.monthlyDeduction);
     setPaymentNotes('');
   };
 
   const handleSubmitManualPayment = () => {
+    if (isWriteDisabled) return;
     if (!paymentModalLoan || !onRecordManualPayment) return;
     const amt = Number(paymentAmount) || 0;
     if (amt <= 0) {
@@ -430,6 +433,7 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
   }, [isAddModalOpen]);
 
   const handleOpenAddModal = () => {
+    if (isWriteDisabled) return;
     const dates = getDefaultDatesForPeriod(selectedYear, selectedMonth);
     setNewDisbursementDate(dates.disbursed);
     setNewRepaymentDate(dates.repayment);
@@ -631,6 +635,7 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
   };
 
   const handleApplySingleDeduction = (loan: EmployeeLoan) => {
+    if (isWriteDisabled) return;
     if (onApplyLoanDeduction) {
       onApplyLoanDeduction(loan.id, currentPeriodKey);
       const emp = employeeMap.get(loan.employeeId);
@@ -720,6 +725,7 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
   // Handler for adding loan
   const handleCreateLoan = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isWriteDisabled) return;
     if (!newEmployeeId) {
       alert('Please select an employee.');
       return;
@@ -811,6 +817,7 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
 
   const handleSaveEditLoan = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isWriteDisabled) return;
     if (!editingLoan || !onUpdateLoan) return;
 
     const principalNum = editPrincipal === '' ? editingLoan.principalAmount : Number(editPrincipal);
@@ -1623,7 +1630,8 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="app-primary-btn px-3.5 py-1.5 rounded bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-xs font-medium hover:opacity-90 transition cursor-pointer"
+                  disabled={isWriteDisabled}
+                  className="app-primary-btn px-3.5 py-1.5 rounded bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-xs font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Save
                 </button>
@@ -1646,13 +1654,6 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
                   {employeeMap.get(editingLoan.employeeId)?.firstName} {employeeMap.get(editingLoan.employeeId)?.lastName} &bull; <span className="font-mono">{employeeMap.get(editingLoan.employeeId)?.code || 'Staff'}</span>
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setEditingLoan(null)}
-                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
 
             <form onSubmit={handleSaveEditLoan} className="flex flex-col flex-1 min-h-0 overflow-hidden">
@@ -1827,7 +1828,8 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="app-primary-btn px-3.5 py-1.5 rounded bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-xs font-medium hover:opacity-90 transition cursor-pointer"
+                  disabled={isWriteDisabled}
+                  className="app-primary-btn px-3.5 py-1.5 rounded bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-xs font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Save Changes
                 </button>
@@ -2274,8 +2276,9 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
                                 </button>
                                 <button
                                   type="button"
+                                  disabled={isWriteDisabled}
                                   onClick={() => applyMonthOverride(currentLoan, row.periodKey, row.label, 'custom', Number(editingScheduleAmount) || 0)}
-                                  className="h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition cursor-pointer"
+                                  className="h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold transition cursor-pointer"
                                 >
                                   Save Deduction
                                 </button>
@@ -2429,13 +2432,6 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
                   {employeeMap.get(selectedLoanForLedger.employeeId)?.firstName} {employeeMap.get(selectedLoanForLedger.employeeId)?.lastName} &bull; {selectedLoanForLedger.type}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedLoanForLedger(null)}
-                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
 
             <div className="grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shrink-0 text-xs">
@@ -2534,13 +2530,6 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
                     {empName} &bull; <span className="font-mono">{emp?.code || 'Staff'}</span> &bull; {loan.type}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setPaymentModalLoan(null)}
-                  className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
               </div>
 
               <div className="p-5 space-y-4 overflow-y-auto flex-1">
@@ -2658,7 +2647,7 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
                 <button
                   type="button"
                   onClick={handleSubmitManualPayment}
-                  disabled={!paymentAmount || Number(paymentAmount) <= 0}
+                  disabled={isWriteDisabled || !paymentAmount || Number(paymentAmount) <= 0}
                   className="app-primary-btn px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold transition cursor-pointer flex items-center gap-1.5"
                 >
                   <Banknote className="w-3.5 h-3.5" />
@@ -2680,13 +2669,16 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
         currentUser={currentUser}
         onClose={() => setPauseModalLoan(null)}
         onConfirmPause={(loanId, options) => {
+          if (isWriteDisabled) return;
           onPauseResumeLoan(loanId, options);
           setPauseModalLoan(null);
         }}
         onConfirmResume={(loanId, options) => {
+          if (isWriteDisabled) return;
           onPauseResumeLoan(loanId, options);
           setPauseModalLoan(null);
         }}
+        isReadOnly={isWriteDisabled}
       />
     </div>
   );

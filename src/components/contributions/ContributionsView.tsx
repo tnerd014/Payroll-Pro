@@ -23,7 +23,8 @@ import {
   Info,
   MoreVertical,
   Edit3,
-  Lock
+  Lock,
+  AlertTriangle
 } from 'lucide-react';
 import { 
   Employee, 
@@ -34,11 +35,18 @@ import {
   CompanyProfile, 
   TeamMember,
   CalculatedPayrollItem,
-  PayrollSnapshot
+  PayrollSnapshot,
+  EmployeeLoan
 } from '../../types';
 import { formatNaira, formatDate } from '../../engine/payePensionEngine';
 import { MONTHS, normalizeMonthKey } from '../../store/usePayrollStore';
 import { TablePagination } from '../common/TablePagination';
+import {
+  evaluatePayoutEligibility,
+  evaluateContributionBounds,
+  getEmployeeSchemeMonths,
+  SchemeRuleViolation,
+} from '../../utils/schemeRulesEngine';
 
 interface ContributionsViewProps {
   employees: Employee[];
@@ -46,6 +54,7 @@ interface ContributionsViewProps {
   contributions: EmployeeContribution[];
   payouts: ContributionPayout[];
   schemes?: ContributionScheme[];
+  loans?: EmployeeLoan[];
   company?: CompanyProfile;
   monthLabel: string;
   selectedMonth: string;
@@ -66,6 +75,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
   contributions = [],
   payouts = [],
   schemes = [],
+  loans = [],
   snapshots = [],
   company,
   monthLabel,
@@ -175,7 +185,39 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
   const [isPayoutModalOpen, setIsPayoutModalOpen] = useState(false);
   const [isSpeedDialOpen, setIsSpeedDialOpen] = useState(false);
-  const [selectedLedgerEmpId, setSelectedLedgerEmpId] = useState<string | null>(null);
+  const [selectedLedgerTarget, setSelectedLedgerTarget] = useState<{ employeeId: string; schemeName: string } | null>(null);
+
+  // Column Sorting for Monthly Deductions & Savings Ledgers
+  type MonthlySortKey = 'code' | 'name' | 'department' | 'gross' | 'scheme' | 'amount';
+  const [monthlySortKey, setMonthlySortKey] = useState<MonthlySortKey>('code');
+  const [monthlySortDir, setMonthlySortDir] = useState<'asc' | 'desc'>('asc');
+
+  const handleMonthlySort = (key: MonthlySortKey) => {
+    setCurrentPage(1);
+    if (monthlySortKey === key) {
+      setMonthlySortDir(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setMonthlySortKey(key);
+      setMonthlySortDir(key === 'gross' || key === 'amount' ? 'desc' : 'asc');
+    }
+  };
+
+  type LedgerSortKey = 'code' | 'name' | 'department' | 'scheme' | 'contributed' | 'disbursed' | 'balance';
+  const [ledgerSortKey, setLedgerSortKey] = useState<LedgerSortKey>('balance');
+  const [ledgerSortDir, setLedgerSortDir] = useState<'asc' | 'desc'>('desc');
+
+  const handleLedgerSort = (key: LedgerSortKey) => {
+    setCurrentPage(1);
+    if (ledgerSortKey === key) {
+      setLedgerSortDir(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setLedgerSortKey(key);
+      setLedgerSortDir(key === 'contributed' || key === 'disbursed' || key === 'balance' ? 'desc' : 'asc');
+    }
+  };
+
+  const toSchemeSlug = (schemeName: string) =>
+    (schemeName || 'default').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'default';
 
   // Single Edit Modal State
   const [editingSingleEmp, setEditingSingleEmp] = useState<{ emp: Employee; existing?: EmployeeContribution } | null>(null);
@@ -218,12 +260,85 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
     };
   }, []);
 
-  // Current month's contributions
-  const currentMonthContributions = useMemo(() => {
+  // All current month contributions (unfiltered by scheme — used by Bulk Modal & Single Edit)
+  const allCurrentMonthContributions = useMemo(() => {
     return contributions.filter(c => c.periodKey === currentPeriodKey);
   }, [contributions, currentPeriodKey]);
 
-  // Employee cumulative ledgers
+  // Scheme-filtered contributions & payouts (drives Stat Cards + all 3 tabs)
+  const schemeFilteredContributions = useMemo(() => {
+    if (selectedScheme === 'All') return contributions;
+    return contributions.filter(c => (c.schemeName || 'Staff Welfare Fund') === selectedScheme);
+  }, [contributions, selectedScheme]);
+
+  const schemeFilteredPayouts = useMemo(() => {
+    if (selectedScheme === 'All') return payouts;
+    return payouts.filter(p => (p.schemeName || 'Staff Welfare Fund') === selectedScheme);
+  }, [payouts, selectedScheme]);
+
+  // Current month's contributions (filtered by selectedScheme)
+  const currentMonthContributions = useMemo(() => {
+    return schemeFilteredContributions.filter(c => c.periodKey === currentPeriodKey);
+  }, [schemeFilteredContributions, currentPeriodKey]);
+
+  // Per-(Employee, Scheme) cumulative ledgers (all schemes — used for Ledgers tab & Payout modal)
+  const employeeSchemeSummaries: EmployeeContributionSummary[] = useMemo(() => {
+    const empMap = new Map<string, Employee>();
+    employees.forEach(e => empMap.set(e.id, e));
+
+    // Collect every unique (employeeId, schemeName) pair across contributions & payouts
+    const pairMap = new Map<string, { employeeId: string; schemeName: string }>();
+    contributions.forEach(c => {
+      const sName = c.schemeName?.trim() || 'Staff Welfare Fund';
+      const key = `${c.employeeId}::${sName}`;
+      if (!pairMap.has(key)) pairMap.set(key, { employeeId: c.employeeId, schemeName: sName });
+    });
+    payouts.forEach(p => {
+      const sName = p.schemeName?.trim() || 'Staff Welfare Fund';
+      const key = `${p.employeeId}::${sName}`;
+      if (!pairMap.has(key)) pairMap.set(key, { employeeId: p.employeeId, schemeName: sName });
+    });
+
+    const summaries: EmployeeContributionSummary[] = [];
+    pairMap.forEach(({ employeeId, schemeName }) => {
+      const emp = empMap.get(employeeId);
+      if (!emp) return;
+      const empContribs = contributions.filter(
+        c => c.employeeId === employeeId && (c.schemeName?.trim() || 'Staff Welfare Fund') === schemeName
+      );
+      const empPayouts = payouts.filter(
+        p => p.employeeId === employeeId && (p.schemeName?.trim() || 'Staff Welfare Fund') === schemeName
+      );
+
+      const totalContributed = empContribs.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+      const totalDisbursed = empPayouts.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+      const currentBalance = totalContributed - totalDisbursed;
+
+      const lastContrib = empContribs.length > 0
+        ? [...empContribs].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))[0]
+        : undefined;
+      const lastPayout = empPayouts.length > 0
+        ? [...empPayouts].sort((a, b) => (b.payoutDate || '').localeCompare(a.payoutDate || ''))[0]
+        : undefined;
+
+      summaries.push({
+        employeeId: emp.id,
+        employeeCode: emp.code,
+        fullName: `${emp.firstName} ${emp.lastName}`.trim(),
+        department: emp.department || 'GENERAL',
+        schemeName,
+        totalContributed,
+        totalDisbursed,
+        currentBalance,
+        lastContributionDate: lastContrib?.createdAt,
+        lastPayoutDate: lastPayout?.payoutDate,
+      });
+    });
+
+    return summaries;
+  }, [employees, contributions, payouts]);
+
+  // Combined per-employee summaries (used for employee dropdown in Log Payout modal)
   const employeeSummaries: EmployeeContributionSummary[] = useMemo(() => {
     return employees.map(emp => {
       const empContribs = contributions.filter(c => c.employeeId === emp.id);
@@ -233,11 +348,11 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
       const totalDisbursed = empPayouts.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
       const currentBalance = totalContributed - totalDisbursed;
 
-      const lastContrib = empContribs.length > 0 
-        ? empContribs.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] 
+      const lastContrib = empContribs.length > 0
+        ? [...empContribs].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))[0]
         : undefined;
-      const lastPayout = empPayouts.length > 0 
-        ? empPayouts.sort((a, b) => b.payoutDate.localeCompare(a.payoutDate))[0] 
+      const lastPayout = empPayouts.length > 0
+        ? [...empPayouts].sort((a, b) => (b.payoutDate || '').localeCompare(a.payoutDate || ''))[0]
         : undefined;
 
       return {
@@ -245,7 +360,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
         employeeCode: emp.code,
         fullName: `${emp.firstName} ${emp.lastName}`.trim(),
         department: emp.department || 'GENERAL',
-        schemeName: lastContrib?.schemeName || 'Staff Welfare Fund',
+        schemeName: lastContrib?.schemeName || defaultSchemeObj?.name || 'Staff Welfare Fund',
         totalContributed,
         totalDisbursed,
         currentBalance,
@@ -253,46 +368,109 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
         lastPayoutDate: lastPayout?.payoutDate,
       };
     });
-  }, [employees, contributions, payouts]);
+  }, [employees, contributions, payouts, defaultSchemeObj]);
 
-  // Active Contributors this month (ONLY staff who actually contributed; hides opted out / zero deduction)
+  // Active Contributors this month (one row per (employee, scheme) contribution; supports multi-scheme & sorting)
   const monthlyContributors = useMemo(() => {
-    return employees
-      .map(emp => {
-        const contrib = currentMonthContributions.find(c => c.employeeId === emp.id);
-        const amount = Number(contrib?.amount) || 0;
-        return { emp, contrib, amount };
+    const empMap = new Map<string, Employee>();
+    employees.forEach(e => empMap.set(e.id, e));
+    const q = searchQuery.toLowerCase().trim();
+
+    const rows = currentMonthContributions
+      .map(contrib => {
+        const emp = empMap.get(contrib.employeeId);
+        const amount = Number(contrib.amount) || 0;
+        return emp ? { emp, contrib, amount, schemeName: contrib.schemeName || 'Staff Welfare Fund' } : null;
       })
-      .filter(({ contrib, amount, emp }) => {
-        if (!contrib || amount <= 0) return false;
-        const q = searchQuery.toLowerCase().trim();
+      .filter((item): item is { emp: Employee; contrib: EmployeeContribution; amount: number; schemeName: string } => {
+        if (!item || item.amount <= 0) return false;
         if (!q) return true;
         return (
-          emp.code.toLowerCase().includes(q) ||
-          `${emp.firstName} ${emp.lastName}`.toLowerCase().includes(q) ||
-          (emp.department || '').toLowerCase().includes(q)
+          item.emp.code.toLowerCase().includes(q) ||
+          `${item.emp.firstName} ${item.emp.lastName}`.toLowerCase().includes(q) ||
+          (item.emp.department || '').toLowerCase().includes(q) ||
+          item.schemeName.toLowerCase().includes(q)
         );
       });
-  }, [employees, currentMonthContributions, searchQuery]);
+
+    const dir = monthlySortDir === 'asc' ? 1 : -1;
+    return [...rows].sort((a, b) => {
+      let cmp = 0;
+      switch (monthlySortKey) {
+        case 'code':
+          cmp = (a.emp.code || '').localeCompare(b.emp.code || '', undefined, { numeric: true });
+          break;
+        case 'name':
+          cmp = `${a.emp.firstName} ${a.emp.lastName}`.localeCompare(`${b.emp.firstName} ${b.emp.lastName}`);
+          break;
+        case 'department':
+          cmp = (a.emp.department || '').localeCompare(b.emp.department || '');
+          break;
+        case 'gross':
+          cmp = (Number(a.emp.monthlyGross) || 0) - (Number(b.emp.monthlyGross) || 0);
+          break;
+        case 'scheme':
+          cmp = a.schemeName.localeCompare(b.schemeName);
+          break;
+        case 'amount':
+          cmp = a.amount - b.amount;
+          break;
+      }
+      if (cmp !== 0) return cmp * dir;
+      return (a.emp.code || '').localeCompare(b.emp.code || '', undefined, { numeric: true });
+    });
+  }, [employees, currentMonthContributions, searchQuery, monthlySortKey, monthlySortDir]);
 
   const paginatedMonthlyContributors = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return monthlyContributors.slice(start, start + pageSize);
   }, [monthlyContributors, currentPage, pageSize]);
 
-  // Active Cumulative Savings Ledgers (only staff who have contributed or hold a balance)
+  // Active Cumulative Savings Ledgers (one row per (employee, scheme), filtered by selectedScheme & sorted)
   const activeLedgers = useMemo(() => {
-    return employeeSummaries.filter(s => {
-      if (s.totalContributed <= 0 && s.currentBalance <= 0) return false;
-      const q = searchQuery.toLowerCase().trim();
+    const q = searchQuery.toLowerCase().trim();
+    const filtered = employeeSchemeSummaries.filter(s => {
+      if (s.totalContributed <= 0 && s.currentBalance <= 0 && s.totalDisbursed <= 0) return false;
+      if (selectedScheme !== 'All' && s.schemeName !== selectedScheme) return false;
       if (!q) return true;
       return (
         s.employeeCode.toLowerCase().includes(q) ||
         s.fullName.toLowerCase().includes(q) ||
-        s.department.toLowerCase().includes(q)
+        s.department.toLowerCase().includes(q) ||
+        s.schemeName.toLowerCase().includes(q)
       );
     });
-  }, [employeeSummaries, searchQuery]);
+
+    const dir = ledgerSortDir === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      switch (ledgerSortKey) {
+        case 'code':
+          cmp = (a.employeeCode || '').localeCompare(b.employeeCode || '', undefined, { numeric: true });
+          break;
+        case 'name':
+          cmp = a.fullName.localeCompare(b.fullName);
+          break;
+        case 'department':
+          cmp = (a.department || '').localeCompare(b.department || '');
+          break;
+        case 'scheme':
+          cmp = (a.schemeName || '').localeCompare(b.schemeName || '');
+          break;
+        case 'contributed':
+          cmp = a.totalContributed - b.totalContributed;
+          break;
+        case 'disbursed':
+          cmp = a.totalDisbursed - b.totalDisbursed;
+          break;
+        case 'balance':
+          cmp = a.currentBalance - b.currentBalance;
+          break;
+      }
+      if (cmp !== 0) return cmp * dir;
+      return a.fullName.localeCompare(b.fullName);
+    });
+  }, [employeeSchemeSummaries, selectedScheme, searchQuery, ledgerSortKey, ledgerSortDir]);
 
   const paginatedLedgers = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -322,7 +500,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
   const payoutScopeCounts = useMemo(() => {
     let yearCount = 0;
     let monthCount = 0;
-    payouts.forEach(p => {
+    schemeFilteredPayouts.forEach(p => {
       const { year: pYear, month: pMonth } = parsePayoutDate(p.payoutDate);
       if (pYear === selectedYear) {
         yearCount++;
@@ -332,13 +510,13 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
       }
     });
     return {
-      all: payouts.length,
+      all: schemeFilteredPayouts.length,
       year: yearCount,
       month: monthCount,
     };
-  }, [payouts, selectedYear, targetMonthNum]);
+  }, [schemeFilteredPayouts, selectedYear, targetMonthNum]);
 
-  type PayoutSortKey = 'date' | 'staff' | 'reason' | 'settlement' | 'method' | 'reference' | 'amount';
+  type PayoutSortKey = 'date' | 'staff' | 'scheme' | 'reason' | 'settlement' | 'method' | 'reference' | 'amount';
   const [payoutSortKey, setPayoutSortKey] = useState<PayoutSortKey>('date');
   const [payoutSortDir, setPayoutSortDir] = useState<'asc' | 'desc'>('desc');
 
@@ -358,7 +536,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
     const empNameMap = new Map<string, string>();
     employees.forEach(e => empNameMap.set(e.id, `${e.firstName} ${e.lastName}`.toLowerCase()));
 
-    const filtered = payouts.filter(p => {
+    const filtered = schemeFilteredPayouts.filter(p => {
       // 1. Period Scope Filter (All Time, Current Year, or Selected Month)
       if (payoutPeriodScope !== 'all') {
         const { year: pYear, month: pMonth } = parsePayoutDate(p.payoutDate);
@@ -376,6 +554,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
       return (
         name.includes(q) ||
         p.reason.toLowerCase().includes(q) ||
+        (p.schemeName || '').toLowerCase().includes(q) ||
         (p.referenceNo || '').toLowerCase().includes(q)
       );
     });
@@ -395,6 +574,9 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
           break;
         case 'staff':
           cmp = (empNameMap.get(a.employeeId) || 'former staff').localeCompare(empNameMap.get(b.employeeId) || 'former staff');
+          break;
+        case 'scheme':
+          cmp = (a.schemeName || 'Staff Welfare Fund').localeCompare(b.schemeName || 'Staff Welfare Fund');
           break;
         case 'reason':
           cmp = (a.reason || '').localeCompare(b.reason || '');
@@ -419,30 +601,30 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
       // Tie-breaker: latest date first, then createdAt
       return toDateTimestamp(b.payoutDate) - toDateTimestamp(a.payoutDate);
     });
-  }, [payouts, employees, searchQuery, payoutPeriodScope, selectedYear, targetMonthNum, payoutSortKey, payoutSortDir]);
+  }, [schemeFilteredPayouts, employees, searchQuery, payoutPeriodScope, selectedYear, targetMonthNum, payoutSortKey, payoutSortDir]);
 
   const paginatedPayouts = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return filteredPayouts.slice(start, start + pageSize);
   }, [filteredPayouts, currentPage, pageSize]);
 
-  // Stat metrics
+  // Stat metrics (dynamically reflect selectedScheme filter)
   const totalMonthCollection = useMemo(() => {
     return currentMonthContributions.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
   }, [currentMonthContributions]);
 
   const activeContributorsCount = useMemo(() => {
-    return currentMonthContributions.filter(c => Number(c.amount) > 0).length;
+    return new Set(currentMonthContributions.filter(c => Number(c.amount) > 0).map(c => c.employeeId)).size;
   }, [currentMonthContributions]);
 
   const totalAllTimeDisbursed = useMemo(() => {
-    return payouts.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-  }, [payouts]);
+    return schemeFilteredPayouts.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  }, [schemeFilteredPayouts]);
 
   const totalPoolBalance = useMemo(() => {
-    const totalContributedAllTime = contributions.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+    const totalContributedAllTime = schemeFilteredContributions.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
     return totalContributedAllTime - totalAllTimeDisbursed;
-  }, [contributions, totalAllTimeDisbursed]);
+  }, [schemeFilteredContributions, totalAllTimeDisbursed]);
 
   // Bulk Modal state
   const [bulkRows, setBulkRows] = useState<Array<{
@@ -459,17 +641,15 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
   const [batchMode, setBatchMode] = useState<'fixed' | 'percent_take_home'>('fixed');
   const [batchValue, setBatchValue] = useState<number>(Number(defaultSchemeObj?.defaultAmount) || 5000);
 
-  const openBulkModal = () => {
-    const activeSchemeName = effectiveSchemes.some(s => s.name === bulkScheme)
-      ? bulkScheme
-      : (defaultSchemeObj?.name || '');
-    const activeSchemeObj = effectiveSchemes.find(s => s.name === activeSchemeName) || defaultSchemeObj;
+  const loadBulkRowsForScheme = (schemeName: string) => {
+    const activeSchemeObj = effectiveSchemes.find(s => s.name === schemeName) || defaultSchemeObj;
     const defaultAmt = Number(activeSchemeObj?.defaultAmount) || 5000;
-    setBulkScheme(activeSchemeName);
+    setBulkScheme(schemeName);
+    setBatchMode('fixed');
     setBatchValue(defaultAmt);
     const initial = employees.map(emp => {
-      const existing = currentMonthContributions.find(
-        c => c.employeeId === emp.id && c.schemeName === activeSchemeName
+      const existing = allCurrentMonthContributions.find(
+        c => c.employeeId === emp.id && (c.schemeName || 'Staff Welfare Fund') === schemeName
       );
       const gross = Number(emp.monthlyGross) || 0;
       const takeHome = getEmployeeTakeHome(emp.id, gross);
@@ -485,6 +665,14 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
       };
     });
     setBulkRows(initial);
+  };
+
+  const openBulkModal = () => {
+    if (isWriteDisabled) return;
+    const preferredScheme = selectedScheme !== 'All' && effectiveSchemes.some(s => s.name === selectedScheme)
+      ? selectedScheme
+      : (effectiveSchemes.some(s => s.name === bulkScheme) ? bulkScheme : (defaultSchemeObj?.name || ''));
+    loadBulkRowsForScheme(preferredScheme);
     setIsBulkModalOpen(true);
   };
 
@@ -503,22 +691,29 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
   };
 
   const handleSaveBulk = () => {
+    if (isWriteDisabled) return;
+    const schemeSlug = toSchemeSlug(bulkScheme);
     const toSave: EmployeeContribution[] = bulkRows
       .filter(r => r.isSelected && r.amount > 0)
-      .map(r => ({
-        id: `contrib_${r.employeeId}_${currentPeriodKey}`,
-        employeeId: r.employeeId,
-        periodKey: currentPeriodKey,
-        schemeName: bulkScheme,
-        amount: r.amount,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      }));
+      .map(r => {
+        const existing = allCurrentMonthContributions.find(
+          c => c.employeeId === r.employeeId && (c.schemeName || 'Staff Welfare Fund') === bulkScheme
+        );
+        return {
+          id: existing?.id || `contrib_${r.employeeId}_${currentPeriodKey}_${schemeSlug}`,
+          employeeId: r.employeeId,
+          periodKey: currentPeriodKey,
+          schemeName: bulkScheme,
+          amount: r.amount,
+          createdAt: existing?.createdAt || new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+      });
 
     // If any staff were unchecked or set to 0, remove their prior contribution for this month & scheme
     const unselectedOrZero = new Set(bulkRows.filter(r => !r.isSelected || r.amount <= 0).map(r => r.employeeId));
-    currentMonthContributions.forEach(c => {
-      if (unselectedOrZero.has(c.employeeId) && c.schemeName === bulkScheme) {
+    allCurrentMonthContributions.forEach(c => {
+      if (unselectedOrZero.has(c.employeeId) && (c.schemeName || 'Staff Welfare Fund') === bulkScheme) {
         onDeleteContribution(c.id);
       }
     });
@@ -529,13 +724,17 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
 
   // Open single edit modal
   const handleOpenEditSingle = (emp: Employee, existing?: EmployeeContribution) => {
+    if (isWriteDisabled) return;
     setEditingSingleEmp({ emp, existing });
-    setSingleAmount(existing ? Number(existing.amount) : (Number(defaultSchemeObj?.defaultAmount) || 5000));
-    setSingleScheme(existing?.schemeName || defaultSchemeObj?.name || 'Staff Welfare Fund');
+    const scheme = existing?.schemeName || (selectedScheme !== 'All' ? selectedScheme : defaultSchemeObj?.name) || 'Staff Welfare Fund';
+    const schemeObj = effectiveSchemes.find(s => s.name === scheme) || defaultSchemeObj;
+    setSingleAmount(existing ? Number(existing.amount) : (Number(schemeObj?.defaultAmount) || 5000));
+    setSingleScheme(scheme);
   };
 
   const handleSaveSingle = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isWriteDisabled) return;
     if (!editingSingleEmp) return;
     if (singleAmount <= 0) {
       if (editingSingleEmp.existing) {
@@ -544,21 +743,32 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
       setEditingSingleEmp(null);
       return;
     }
+    const schemeChanged = Boolean(
+      editingSingleEmp.existing && (editingSingleEmp.existing.schemeName || 'Staff Welfare Fund') !== singleScheme
+    );
+    const targetExisting = allCurrentMonthContributions.find(
+      c => c.employeeId === editingSingleEmp.emp.id && (c.schemeName || 'Staff Welfare Fund') === singleScheme
+    );
+    if (schemeChanged && editingSingleEmp.existing) {
+      onDeleteContribution(editingSingleEmp.existing.id);
+    }
     const toSave: EmployeeContribution[] = [{
-      id: editingSingleEmp.existing?.id || `contrib_${editingSingleEmp.emp.id}_${currentPeriodKey}`,
+      id: targetExisting?.id || (!schemeChanged && editingSingleEmp.existing?.id) || `contrib_${editingSingleEmp.emp.id}_${currentPeriodKey}_${toSchemeSlug(singleScheme)}`,
       employeeId: editingSingleEmp.emp.id,
       periodKey: currentPeriodKey,
       schemeName: singleScheme,
       amount: singleAmount,
-      createdAt: editingSingleEmp.existing?.createdAt || new Date().toISOString(),
+      createdAt: targetExisting?.createdAt || editingSingleEmp.existing?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     }];
     onSaveBatchContributions(toSave);
     setEditingSingleEmp(null);
   };
 
-  // Payout Form state
+  // Payout Form state (supports single-scheme OR combined multi-scheme withdrawal in one go)
   const [payoutEmpId, setPayoutEmpId] = useState<string>('');
+  const [payoutSchemeMode, setPayoutSchemeMode] = useState<string>(''); // schemeName or '__COMBINED__'
+  const [combinedSchemeSplits, setCombinedSchemeSplits] = useState<Record<string, { selected: boolean; amount: number }>>({});
   const [payoutAmount, setPayoutAmount] = useState<number>(0);
   const [payoutDate, setPayoutDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [payoutReason, setPayoutReason] = useState<ContributionPayout['reason']>('annual_payout');
@@ -568,7 +778,12 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
   const [payoutPayrollYear, setPayoutPayrollYear] = useState<number>(selectedYear || new Date().getFullYear());
   const [payoutRef, setPayoutRef] = useState('');
   const [payoutNotes, setPayoutNotes] = useState('');
+  const [payoutRuleOverride, setPayoutRuleOverride] = useState(false);
   const [receiptPayout, setReceiptPayout] = useState<ContributionPayout | null>(null);
+
+  useEffect(() => {
+    setPayoutRuleOverride(false);
+  }, [payoutEmpId, payoutSchemeMode, payoutAmount, payoutDate, payoutReason, combinedSchemeSplits, isPayoutModalOpen]);
 
   const formatPeriodBadge = (periodKey?: string) => {
     if (!periodKey) return '';
@@ -581,38 +796,196 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
     return employeeSummaries.find(s => s.employeeId === payoutEmpId);
   }, [employeeSummaries, payoutEmpId]);
 
+  const selectedPayoutEmpSchemes = useMemo(() => {
+    if (!payoutEmpId) return [];
+    return employeeSchemeSummaries.filter(s => s.employeeId === payoutEmpId);
+  }, [employeeSchemeSummaries, payoutEmpId]);
+
+  const selectedPayoutActiveBalance = useMemo(() => {
+    if (!payoutEmpId) return 0;
+    if (payoutSchemeMode === '__COMBINED__') {
+      return selectedPayoutEmpSchemes.reduce((sum, s) => sum + Math.max(0, s.currentBalance), 0);
+    }
+    const found = selectedPayoutEmpSchemes.find(s => s.schemeName === payoutSchemeMode);
+    return found ? found.currentBalance : (selectedPayoutEmpSummary?.currentBalance || 0);
+  }, [payoutEmpId, payoutSchemeMode, selectedPayoutEmpSchemes, selectedPayoutEmpSummary]);
+
+  const combinedTotalAmount = useMemo(() => {
+    if (payoutSchemeMode !== '__COMBINED__') return payoutAmount;
+    return Object.values(combinedSchemeSplits).reduce(
+      (sum, entry) => sum + (entry.selected ? (Number(entry.amount) || 0) : 0),
+      0
+    );
+  }, [payoutSchemeMode, combinedSchemeSplits, payoutAmount]);
+
+  // Live Scheme Rules Evaluation for Log Payout Modal (single or combined)
+  const payoutRuleCheck = useMemo(() => {
+    if (!payoutEmpId) {
+      return { violations: [] as Array<SchemeRuleViolation & { schemeName: string }>, hasStrictBlock: false };
+    }
+
+    const allViolations: Array<SchemeRuleViolation & { schemeName: string }> = [];
+    let hasStrictBlock = false;
+
+    const checkOne = (sName: string, amt: number, availBal: number) => {
+      const schemeObj = effectiveSchemes.find(s => s.name.trim().toLowerCase() === sName.trim().toLowerCase());
+      const res = evaluatePayoutEligibility({
+        employeeId: payoutEmpId,
+        scheme: schemeObj,
+        schemeName: sName,
+        amount: amt,
+        availableBalance: availBal,
+        payoutDate,
+        reason: payoutReason,
+        contributions,
+        payouts,
+        loans,
+      });
+      if (!res.isEligible) {
+        if (res.enforcementMode === 'strict_block') hasStrictBlock = true;
+        res.violations.forEach(v => allViolations.push({ ...v, schemeName: sName }));
+      }
+    };
+
+    if (payoutSchemeMode === '__COMBINED__') {
+      Object.entries(combinedSchemeSplits).forEach(([sName, entry]) => {
+        if (!entry.selected || (Number(entry.amount) || 0) <= 0) return;
+        const bal = selectedPayoutEmpSchemes.find(s => s.schemeName === sName)?.currentBalance || 0;
+        checkOne(sName, Number(entry.amount) || 0, bal);
+      });
+    } else if (payoutSchemeMode) {
+      checkOne(payoutSchemeMode, payoutAmount, selectedPayoutActiveBalance);
+    }
+
+    return { violations: allViolations, hasStrictBlock };
+  }, [
+    payoutEmpId,
+    payoutSchemeMode,
+    payoutAmount,
+    payoutDate,
+    payoutReason,
+    combinedSchemeSplits,
+    selectedPayoutEmpSchemes,
+    selectedPayoutActiveBalance,
+    effectiveSchemes,
+    contributions,
+    payouts,
+    loans,
+  ]);
+
+  const openPayoutModalFor = (empId?: string, preselectScheme?: string) => {
+    if (isWriteDisabled) return;
+    const id = empId || '';
+    setPayoutEmpId(id);
+    if (!id) {
+      setPayoutSchemeMode(selectedScheme !== 'All' ? selectedScheme : (defaultSchemeObj?.name || ''));
+      setCombinedSchemeSplits({});
+      setPayoutAmount(0);
+    } else {
+      const empSchemes = employeeSchemeSummaries.filter(s => s.employeeId === id);
+      const preferred = preselectScheme
+        || (selectedScheme !== 'All' && empSchemes.some(s => s.schemeName === selectedScheme) ? selectedScheme : undefined)
+        || empSchemes[0]?.schemeName
+        || defaultSchemeObj?.name
+        || 'Staff Welfare Fund';
+      setPayoutSchemeMode(preferred);
+      const found = empSchemes.find(s => s.schemeName === preferred);
+      setPayoutAmount(found ? Math.max(0, found.currentBalance) : 0);
+      const splits: Record<string, { selected: boolean; amount: number }> = {};
+      empSchemes.forEach(s => {
+        splits[s.schemeName] = { selected: s.currentBalance > 0, amount: Math.max(0, s.currentBalance) };
+      });
+      setCombinedSchemeSplits(splits);
+    }
+    setIsPayoutModalOpen(true);
+  };
+
   const handleSavePayout = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isWriteDisabled) return;
     if (!payoutEmpId) {
       alert('Please select an employee.');
       return;
     }
-    if (payoutAmount <= 0) {
-      alert('Please enter a valid payout amount greater than zero.');
-      return;
-    }
-    if (selectedPayoutEmpSummary && payoutAmount > selectedPayoutEmpSummary.currentBalance) {
-      if (!confirm(`Warning: Payout amount (${formatNaira(payoutAmount)}) exceeds employee's current savings balance (${formatNaira(selectedPayoutEmpSummary.currentBalance)}). Proceed anyway?`)) {
+
+    if (payoutRuleCheck.violations.length > 0) {
+      if (payoutRuleCheck.hasStrictBlock) {
+        alert('This payout is blocked by strict scheme rules. Please adjust the payout or review the scheme rules in Settings → Tax & Variables.');
+        return;
+      }
+      if (!payoutRuleOverride) {
+        alert('Please review the scheme rule warning and confirm Admin Override to proceed.');
         return;
       }
     }
 
-    onAddPayout({
-      employeeId: payoutEmpId,
-      schemeName: selectedPayoutEmpSummary?.schemeName || 'Staff Welfare Fund',
-      amount: payoutAmount,
-      payoutDate,
-      reason: payoutReason,
-      paymentMethod: payoutMethod,
-      disbursementMode: payoutDisbursementMode,
-      payrollPeriodKey: payoutDisbursementMode === 'with_salary' ? `${payoutPayrollYear}-${payoutPayrollMonth}` : '',
-      referenceNo: payoutRef.trim(),
-      notes: payoutNotes.trim(),
-    });
+    const overrideTag = payoutRuleCheck.violations.length > 0 && payoutRuleOverride ? ' [Rule Override]' : '';
+
+    if (payoutSchemeMode === '__COMBINED__') {
+      const activeSplits = Object.entries(combinedSchemeSplits)
+        .filter(([, v]) => v.selected && Number(v.amount) > 0);
+      if (activeSplits.length === 0) {
+        alert('Please select at least one scheme with a payout amount greater than zero.');
+        return;
+      }
+      const overdrawn = activeSplits.filter(([sName, v]) => {
+        const bal = selectedPayoutEmpSchemes.find(s => s.schemeName === sName)?.currentBalance || 0;
+        return Number(v.amount) > bal;
+      });
+      if (overdrawn.length > 0) {
+        const details = overdrawn.map(([sName, v]) => {
+          const bal = selectedPayoutEmpSchemes.find(s => s.schemeName === sName)?.currentBalance || 0;
+          return `${sName}: ${formatNaira(v.amount)} (bal ${formatNaira(bal)})`;
+        }).join(', ');
+        if (!confirm(`Warning: Payout exceeds available balance for: ${details}. Proceed anyway?`)) {
+          return;
+        }
+      }
+      activeSplits.forEach(([sName, v]) => {
+        onAddPayout({
+          employeeId: payoutEmpId,
+          schemeName: sName,
+          amount: Number(v.amount),
+          payoutDate,
+          reason: payoutReason,
+          paymentMethod: payoutMethod,
+          disbursementMode: payoutDisbursementMode,
+          payrollPeriodKey: payoutDisbursementMode === 'with_salary' ? `${payoutPayrollYear}-${payoutPayrollMonth}` : '',
+          referenceNo: payoutRef.trim(),
+          notes: (payoutNotes.trim()
+            ? `${payoutNotes.trim()} (Combined disbursement)`
+            : 'Combined multi-scheme disbursement') + overrideTag,
+        });
+      });
+    } else {
+      if (payoutAmount <= 0) {
+        alert('Please enter a valid payout amount greater than zero.');
+        return;
+      }
+      if (payoutAmount > selectedPayoutActiveBalance) {
+        if (!confirm(`Warning: Payout amount (${formatNaira(payoutAmount)}) exceeds employee's current balance in ${payoutSchemeMode || 'this scheme'} (${formatNaira(selectedPayoutActiveBalance)}). Proceed anyway?`)) {
+          return;
+        }
+      }
+
+      onAddPayout({
+        employeeId: payoutEmpId,
+        schemeName: payoutSchemeMode || selectedPayoutEmpSummary?.schemeName || defaultSchemeObj?.name || 'Staff Welfare Fund',
+        amount: payoutAmount,
+        payoutDate,
+        reason: payoutReason,
+        paymentMethod: payoutMethod,
+        disbursementMode: payoutDisbursementMode,
+        payrollPeriodKey: payoutDisbursementMode === 'with_salary' ? `${payoutPayrollYear}-${payoutPayrollMonth}` : '',
+        referenceNo: payoutRef.trim(),
+        notes: `${payoutNotes.trim()}${overrideTag}`.trim(),
+      });
+    }
 
     setIsPayoutModalOpen(false);
     setPayoutEmpId('');
     setPayoutAmount(0);
+    setCombinedSchemeSplits({});
     setPayoutDisbursementMode('separate');
     setPayoutRef('');
     setPayoutNotes('');
@@ -727,11 +1100,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                 <span>Bulk Log Month</span>
               </button>
               <button
-                onClick={() => {
-                  setPayoutEmpId('');
-                  setPayoutAmount(0);
-                  setIsPayoutModalOpen(true);
-                }}
+                onClick={() => openPayoutModalFor()}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium app-surface-card border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
               >
                 <ArrowUpRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -913,8 +1282,24 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
             </div>
           )}
 
+          {/* Scheme Filter Dropdown (Desktop & Mobile) */}
+          {effectiveSchemes.length > 0 && (
+            <select
+              value={selectedScheme}
+              onChange={(e) => setSelectedScheme(e.target.value)}
+              aria-label="Filter by Scheme"
+              title="Filter by Contribution Scheme"
+              className="w-full sm:w-auto sm:max-w-[190px] h-8 bg-white dark:bg-zinc-900 app-subtle-surface border border-zinc-200 dark:border-zinc-800 rounded-md px-2.5 text-xs font-medium text-zinc-800 dark:text-zinc-200 outline-none focus:outline-none focus:ring-0 focus:border-zinc-400 cursor-pointer truncate shrink-0"
+            >
+              <option value="All">All Schemes ({effectiveSchemes.length})</option>
+              {effectiveSchemes.map(s => (
+                <option key={s.id} value={s.name}>{s.name}</option>
+              ))}
+            </select>
+          )}
+
           {/* Search */}
-          <div className="relative w-full sm:w-60">
+          <div className="relative w-full sm:w-52">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
             <input
               type="text"
@@ -962,12 +1347,40 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
               <table className="w-full text-left text-xs text-zinc-600 dark:text-zinc-300">
                 <thead className="bg-zinc-50 dark:bg-zinc-800/60 app-subtle-surface border-b border-zinc-200 dark:border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-semibold">
                   <tr>
-                    <th className="px-3 py-2.5">Code</th>
-                    <th className="px-3 py-2.5">Staff Name</th>
-                    <th className="px-3 py-2.5">Department</th>
-                    <th className="px-3 py-2.5">Monthly Gross</th>
-                    <th className="px-3 py-2.5">Scheme</th>
-                    <th className="px-3 py-2.5 text-right">Contribution (Net Deduction)</th>
+                    {(
+                      [
+                        { key: 'code', label: 'Code', align: 'left' },
+                        { key: 'name', label: 'Staff Name', align: 'left' },
+                        { key: 'department', label: 'Department', align: 'left' },
+                        { key: 'gross', label: 'Monthly Gross', align: 'left' },
+                        { key: 'scheme', label: 'Scheme', align: 'left' },
+                        { key: 'amount', label: 'Contribution (Net Deduction)', align: 'right' },
+                      ] as const
+                    ).map(col => {
+                      const isActive = monthlySortKey === col.key;
+                      return (
+                        <th
+                          key={col.key}
+                          onClick={() => handleMonthlySort(col.key)}
+                          className={`px-3 py-2.5 cursor-pointer select-none hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors ${
+                            col.align === 'right' ? 'text-right' : 'text-left'
+                          }`}
+                        >
+                          <span className={`inline-flex items-center gap-1 ${col.align === 'right' ? 'justify-end' : ''}`}>
+                            <span>{col.label}</span>
+                            {isActive ? (
+                              monthlySortDir === 'asc' ? (
+                                <ChevronUp className="w-3 h-3 text-zinc-900 dark:text-zinc-100" />
+                              ) : (
+                                <ChevronDown className="w-3 h-3 text-zinc-900 dark:text-zinc-100" />
+                              )
+                            ) : (
+                              <ChevronDown className="w-3 h-3 opacity-25" />
+                            )}
+                          </span>
+                        </th>
+                      );
+                    })}
                     <th className="px-3 py-2.5 text-center">Status</th>
                     {!isWriteDisabled && <th className="px-3 py-2.5 text-right">Actions</th>}
                   </tr>
@@ -977,17 +1390,18 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                     <tr>
                       <td colSpan={8} className="px-3 py-10 text-center text-zinc-400">
                         <PiggyBank className="w-6 h-6 mx-auto mb-2 text-zinc-300 dark:text-zinc-600" />
-                        <p className="text-xs font-medium">No active contributions logged for {monthLabel} {selectedYear}.</p>
+                        <p className="text-xs font-medium">
+                          No active contributions logged{selectedScheme !== 'All' ? ` for ${selectedScheme}` : ''} in {monthLabel} {selectedYear}.
+                        </p>
                         <p className="text-[11px] text-zinc-400 mt-0.5">Click "Bulk Log Month" to record contributions for participating staff.</p>
                       </td>
                     </tr>
                   ) : (
-                    paginatedMonthlyContributors.map(({ emp, contrib, amount }) => {
-                      const summary = employeeSummaries.find(s => s.employeeId === emp.id);
-                      const rowMenuId = `monthly_${emp.id}`;
+                    paginatedMonthlyContributors.map(({ emp, contrib, amount, schemeName }) => {
+                      const rowMenuId = `monthly_${contrib.id}`;
 
                       return (
-                        <tr key={emp.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors">
+                        <tr key={contrib.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors">
                           <td className={`px-3 ${isCompactMode ? 'py-1.5' : 'py-2.5'} font-mono text-zinc-500`}>{emp.code}</td>
                           <td className={`px-3 ${isCompactMode ? 'py-1.5' : 'py-2.5'} font-medium text-zinc-900 dark:text-zinc-100`}>
                             {emp.firstName} {emp.lastName}
@@ -997,7 +1411,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                             {formatNaira(emp.monthlyGross)}
                           </td>
                           <td className={`px-3 ${isCompactMode ? 'py-1.5' : 'py-2.5'} text-zinc-500`}>
-                            {contrib?.schemeName || 'Staff Welfare Fund'}
+                            {schemeName}
                           </td>
                           <td className={`px-3 ${isCompactMode ? 'py-1.5' : 'py-2.5'} text-right font-mono font-medium text-zinc-900 dark:text-zinc-100`}>
                             {formatNaira(amount)}
@@ -1071,7 +1485,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                                       onClick={() => {
                                         setActiveMenuId(null);
                                         setMenuCoords(null);
-                                        setSelectedLedgerEmpId(emp.id);
+                                        setSelectedLedgerTarget({ employeeId: emp.id, schemeName });
                                       }}
                                       className="w-full px-3 py-1.5 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
                                     >
@@ -1085,9 +1499,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                                       onClick={() => {
                                         setActiveMenuId(null);
                                         setMenuCoords(null);
-                                        setPayoutEmpId(emp.id);
-                                        setPayoutAmount(summary?.currentBalance || 0);
-                                        setIsPayoutModalOpen(true);
+                                        openPayoutModalFor(emp.id, schemeName);
                                       }}
                                       className="w-full px-3 py-1.5 flex items-center gap-2 text-emerald-600 dark:text-emerald-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
                                     >
@@ -1102,7 +1514,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                                         onClick={() => {
                                           setActiveMenuId(null);
                                           setMenuCoords(null);
-                                          if (confirm(`Remove ${formatNaira(amount)} contribution deduction for ${emp.firstName} ${emp.lastName} in ${monthLabel}?`)) {
+                                          if (confirm(`Remove ${formatNaira(amount)} (${schemeName}) deduction for ${emp.firstName} ${emp.lastName} in ${monthLabel}?`)) {
                                             onDeleteContribution(contrib.id);
                                           }
                                         }}
@@ -1135,17 +1547,24 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                 <p className="text-[11px] text-zinc-400 mt-0.5">Tap "Bulk Log" above to record contributions for {monthLabel} {selectedYear}.</p>
               </div>
             ) : (
-              paginatedMonthlyContributors.map(({ emp, contrib, amount }) => {
-                const rowMenuId = `mobile-${emp.id}`;
+              paginatedMonthlyContributors.map(({ emp, contrib, amount, schemeName }) => {
+                const rowMenuId = `mobile-${contrib.id}`;
 
                 return (
                   <div
-                    key={emp.id}
+                    key={contrib.id}
                     className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200/80 dark:border-zinc-800/80 rounded-xl px-3.5 py-2.5 flex items-center justify-between shadow-2xs hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition"
                   >
-                    <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate pr-2">
-                      {emp.firstName} {emp.lastName}
-                    </span>
+                    <div className="min-w-0 pr-2">
+                      <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate block">
+                        {emp.firstName} {emp.lastName}
+                      </span>
+                      {selectedScheme === 'All' && (
+                        <span className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate block">
+                          {schemeName}
+                        </span>
+                      )}
+                    </div>
 
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="font-mono font-bold text-xs text-zinc-900 dark:text-zinc-100">
@@ -1176,6 +1595,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                             }}
                             className="p-1 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
                             title="Actions"
+                            aria-label="Contribution actions"
                           >
                             <MoreVertical className="w-3.5 h-3.5" />
                           </button>
@@ -1206,7 +1626,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                                 onClick={() => {
                                   setActiveMenuId(null);
                                   setMenuCoords(null);
-                                  setSelectedLedgerEmpId(emp.id);
+                                  setSelectedLedgerTarget({ employeeId: emp.id, schemeName });
                                 }}
                                 className="w-full px-3 py-1.5 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
                               >
@@ -1219,7 +1639,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                                   onClick={() => {
                                     setActiveMenuId(null);
                                     setMenuCoords(null);
-                                    if (confirm(`Remove ${formatNaira(amount)} contribution deduction for ${emp.firstName} ${emp.lastName} in ${monthLabel}?`)) {
+                                    if (confirm(`Remove ${formatNaira(amount)} (${schemeName}) deduction for ${emp.firstName} ${emp.lastName} in ${monthLabel}?`)) {
                                       onDeleteContribution(contrib.id);
                                     }
                                   }}
@@ -1263,34 +1683,87 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
               <table className="w-full text-left text-xs text-zinc-600 dark:text-zinc-300">
                 <thead className="bg-zinc-50 dark:bg-zinc-800/60 app-subtle-surface border-b border-zinc-200 dark:border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-semibold">
                   <tr>
-                    <th className="px-3 py-2.5">Code</th>
-                    <th className="px-3 py-2.5">Staff Name</th>
-                    <th className="px-3 py-2.5">Department</th>
-                    <th className="px-3 py-2.5 text-right">Total Contributed</th>
-                    <th className="px-3 py-2.5 text-right">Total Disbursed</th>
-                    <th className="px-3 py-2.5 text-right">Current Balance Held</th>
+                    {(
+                      [
+                        { key: 'code', label: 'Code', align: 'left' },
+                        { key: 'name', label: 'Staff Name', align: 'left' },
+                        { key: 'department', label: 'Department', align: 'left' },
+                        { key: 'scheme', label: 'Scheme', align: 'left' },
+                        { key: 'contributed', label: 'Total Contributed', align: 'right' },
+                        { key: 'disbursed', label: 'Total Disbursed', align: 'right' },
+                        { key: 'balance', label: 'Current Balance Held', align: 'right' },
+                      ] as const
+                    ).map(col => {
+                      const isActive = ledgerSortKey === col.key;
+                      return (
+                        <th
+                          key={col.key}
+                          onClick={() => handleLedgerSort(col.key)}
+                          className={`px-3 py-2.5 cursor-pointer select-none hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors ${
+                            col.align === 'right' ? 'text-right' : 'text-left'
+                          }`}
+                        >
+                          <span className={`inline-flex items-center gap-1 ${col.align === 'right' ? 'justify-end' : ''}`}>
+                            <span>{col.label}</span>
+                            {isActive ? (
+                              ledgerSortDir === 'asc' ? (
+                                <ChevronUp className="w-3 h-3 text-zinc-900 dark:text-zinc-100" />
+                              ) : (
+                                <ChevronDown className="w-3 h-3 text-zinc-900 dark:text-zinc-100" />
+                              )
+                            ) : (
+                              <ChevronDown className="w-3 h-3 opacity-25" />
+                            )}
+                          </span>
+                        </th>
+                      );
+                    })}
                     <th className="px-3 py-2.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800 font-normal">
                   {activeLedgers.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="px-3 py-10 text-center text-zinc-400">
+                      <td colSpan={8} className="px-3 py-10 text-center text-zinc-400">
                         <PiggyBank className="w-6 h-6 mx-auto mb-2 text-zinc-300 dark:text-zinc-600" />
-                        <p className="text-xs font-medium">No staff savings ledgers recorded yet.</p>
+                        <p className="text-xs font-medium">
+                          No staff savings ledgers recorded{selectedScheme !== 'All' ? ` for ${selectedScheme}` : ''} yet.
+                        </p>
                         <p className="text-[11px] text-zinc-400 mt-0.5">Participating staff will appear here automatically once their contributions are logged.</p>
                       </td>
                     </tr>
                   ) : (
                     paginatedLedgers.map(summary => {
-                      const ledgerMenuId = `ledger_${summary.employeeId}`;
+                      const ledgerKey = `${summary.employeeId}::${summary.schemeName}`;
+                      const ledgerMenuId = `ledger_${ledgerKey}`;
                       return (
-                        <tr key={summary.employeeId} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors">
+                        <tr key={ledgerKey} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors">
                           <td className={`px-3 ${isCompactMode ? 'py-1.5' : 'py-2.5'} font-mono text-zinc-500`}>{summary.employeeCode}</td>
                           <td className={`px-3 ${isCompactMode ? 'py-1.5' : 'py-2.5'} font-medium text-zinc-900 dark:text-zinc-100`}>
                             {summary.fullName}
                           </td>
                           <td className={`px-3 ${isCompactMode ? 'py-1.5' : 'py-2.5'} text-zinc-500`}>{summary.department}</td>
+                          <td className={`px-3 ${isCompactMode ? 'py-1.5' : 'py-2.5'} text-zinc-500`}>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span>{summary.schemeName}</span>
+                              {(() => {
+                                const schemeObj = effectiveSchemes.find(s => s.name === summary.schemeName);
+                                const minM = Number(schemeObj?.rules?.minContributionMonths) || 0;
+                                if (minM <= 0) return null;
+                                const { totalMonths, maxConsecutive } = getEmployeeSchemeMonths(summary.employeeId, summary.schemeName, contributions);
+                                const actual = schemeObj?.rules?.requireConsecutiveMonths ? maxConsecutive : totalMonths;
+                                if (actual >= minM) return null;
+                                return (
+                                  <span
+                                    className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60"
+                                    title={`Lock-in period: ${actual} of ${minM} ${schemeObj?.rules?.requireConsecutiveMonths ? 'consecutive ' : ''}months contributed`}
+                                  >
+                                    {actual}/{minM}m
+                                  </span>
+                                );
+                              })()}
+                            </div>
+                          </td>
                           <td className={`px-3 ${isCompactMode ? 'py-1.5' : 'py-2.5'} text-right font-mono text-zinc-700 dark:text-zinc-300`}>
                             {formatNaira(summary.totalContributed)}
                           </td>
@@ -1348,7 +1821,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                                     onClick={() => {
                                       setActiveMenuId(null);
                                       setMenuCoords(null);
-                                      setSelectedLedgerEmpId(summary.employeeId);
+                                      setSelectedLedgerTarget({ employeeId: summary.employeeId, schemeName: summary.schemeName });
                                     }}
                                     className="w-full px-3 py-1.5 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
                                   >
@@ -1362,9 +1835,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                                       onClick={() => {
                                         setActiveMenuId(null);
                                         setMenuCoords(null);
-                                        setPayoutEmpId(summary.employeeId);
-                                        setPayoutAmount(summary.currentBalance);
-                                        setIsPayoutModalOpen(true);
+                                        openPayoutModalFor(summary.employeeId, summary.schemeName);
                                       }}
                                       className="w-full px-3 py-1.5 flex items-center gap-2 text-emerald-600 dark:text-emerald-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
                                     >
@@ -1395,6 +1866,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
               </div>
             ) : (
               paginatedLedgers.map(summary => {
+                const ledgerKey = `${summary.employeeId}::${summary.schemeName}`;
                 const initials = summary.fullName
                   .split(' ')
                   .map(n => n.charAt(0))
@@ -1404,77 +1876,63 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
 
                 return (
                   <div
-                    key={summary.employeeId}
-                    className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200/90 dark:border-zinc-800/90 rounded-2xl p-4 shadow-xs"
+                    key={ledgerKey}
+                    onClick={() => setSelectedLedgerTarget({ employeeId: summary.employeeId, schemeName: summary.schemeName })}
+                    className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200/90 dark:border-zinc-800/90 rounded-2xl p-3.5 shadow-xs cursor-pointer active:scale-[0.99] transition"
                   >
-                    {/* Identity */}
-                    <div className="flex items-start justify-between gap-2.5">
-                      <div className="flex items-start gap-3 min-w-0 flex-1">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-100 to-indigo-200 dark:from-indigo-950/60 dark:to-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-bold text-xs flex items-center justify-center border border-indigo-200/80 dark:border-indigo-800/80 shrink-0 mt-0.5">
+                    {/* Identity + Compact Icon Actions */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-100 to-indigo-200 dark:from-indigo-950/60 dark:to-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-bold text-xs flex items-center justify-center border border-indigo-200/80 dark:border-indigo-800/80 shrink-0">
                           {initials}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 tracking-tight leading-snug break-words">
+                          <h4 className="text-xs font-bold text-zinc-900 dark:text-zinc-100 tracking-tight truncate">
                             {summary.fullName}
                           </h4>
-                          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                            <span className="font-mono text-[10px] bg-zinc-100 dark:bg-zinc-800/80 px-1.5 py-0.5 rounded text-zinc-700 dark:text-zinc-300 font-semibold mr-1.5">
-                              {summary.employeeCode}
-                            </span>
-                            {summary.department || 'General'}
+                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5 flex items-center gap-1.5">
+                            <span className="truncate">{summary.schemeName}</span>
+                            {(() => {
+                              const schemeObj = effectiveSchemes.find(s => s.name === summary.schemeName);
+                              const minM = Number(schemeObj?.rules?.minContributionMonths) || 0;
+                              if (minM <= 0) return null;
+                              const { totalMonths, maxConsecutive } = getEmployeeSchemeMonths(summary.employeeId, summary.schemeName, contributions);
+                              const actual = schemeObj?.rules?.requireConsecutiveMonths ? maxConsecutive : totalMonths;
+                              if (actual >= minM) return null;
+                              return (
+                                <span className="text-[9px] font-mono font-semibold px-1 py-0.2 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/70 shrink-0">
+                                  {actual}/{minM}m
+                                </span>
+                              );
+                            })()}
                           </p>
                         </div>
                       </div>
 
-                      {/* Current Balance Tag */}
-                      <div className="text-right shrink-0">
-                        <span className="text-[10px] text-indigo-600 dark:text-indigo-400 uppercase font-semibold block">Balance Held</span>
-                        <span className="font-mono font-bold text-sm text-indigo-600 dark:text-indigo-400">
-                          {formatNaira(summary.currentBalance)}
-                        </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="text-right">
+                          <span className="font-mono font-bold text-xs text-indigo-600 dark:text-indigo-400 block">
+                            {formatNaira(summary.currentBalance)}
+                          </span>
+                          <span className="text-[10px] text-zinc-400 font-mono block">
+                            Saved {formatNaira(summary.totalContributed)}
+                          </span>
+                        </div>
+                        {!isWriteDisabled && summary.currentBalance > 0 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openPayoutModalFor(summary.employeeId, summary.schemeName);
+                            }}
+                            title="Disburse Payout"
+                            aria-label={`Disburse payout for ${summary.fullName}`}
+                            className="w-10 h-10 rounded-xl text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/80 flex items-center justify-center shrink-0 active:scale-95 transition cursor-pointer"
+                          >
+                            <ArrowUpRight className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
-                    </div>
-
-                    {/* Breakdown Strip */}
-                    <div className="mt-3 pt-2.5 border-t border-zinc-100 dark:border-zinc-800/80 grid grid-cols-2 gap-2 text-xs">
-                      <div>
-                        <span className="text-[10px] text-zinc-400 block">Total Contributed</span>
-                        <span className="font-mono font-semibold text-zinc-700 dark:text-zinc-300">
-                          {formatNaira(summary.totalContributed)}
-                        </span>
-                      </div>
-                      <div className="text-right">
-                        <span className="text-[10px] text-zinc-400 block">Total Disbursed</span>
-                        <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                          {summary.totalDisbursed > 0 ? `-${formatNaira(summary.totalDisbursed)}` : '₦0.00'}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Action Bar */}
-                    <div className="mt-3 pt-2.5 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-end gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedLedgerEmpId(summary.employeeId)}
-                        className="px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 flex items-center gap-1"
-                      >
-                        <FileText className="w-3 h-3 text-zinc-400" />
-                        <span>View Statement</span>
-                      </button>
-                      {!isWriteDisabled && summary.currentBalance > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPayoutEmpId(summary.employeeId);
-                            setPayoutAmount(summary.currentBalance);
-                            setIsPayoutModalOpen(true);
-                          }}
-                          className="px-2.5 py-1 rounded-lg text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-1"
-                        >
-                          <ArrowUpRight className="w-3 h-3" />
-                          <span>Disburse Payout</span>
-                        </button>
-                      )}
                     </div>
                   </div>
                 );
@@ -1509,6 +1967,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                       [
                         { key: 'date', label: 'Date', align: 'left' },
                         { key: 'staff', label: 'Staff Name', align: 'left' },
+                        { key: 'scheme', label: 'Scheme', align: 'left' },
                         { key: 'reason', label: 'Reason', align: 'left' },
                         { key: 'settlement', label: 'Settlement', align: 'left' },
                         { key: 'method', label: 'Payment Method', align: 'left' },
@@ -1546,7 +2005,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                 <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800 font-normal">
                   {filteredPayouts.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="px-3 py-8 text-center text-zinc-400">
+                      <td colSpan={9} className="px-3 py-8 text-center text-zinc-400">
                         {payoutPeriodScope === 'month' ? (
                           <div className="space-y-1.5">
                             <p>No payouts recorded for {monthLabel} {selectedYear}.</p>
@@ -1588,6 +2047,9 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                           <td className="px-3 py-2 font-mono text-zinc-500">{formatDate(payout.payoutDate)}</td>
                           <td className="px-3 py-2 font-medium text-zinc-900 dark:text-zinc-100">
                             {emp ? `${emp.firstName} ${emp.lastName}` : 'Former Staff'}
+                          </td>
+                          <td className="px-3 py-2 text-zinc-500">
+                            {payout.schemeName || 'Staff Welfare Fund'}
                           </td>
                           <td className="px-3 py-2 capitalize text-zinc-600 dark:text-zinc-300">
                             {payout.reason.replace('_', ' ')}
@@ -1780,8 +2242,8 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                           <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 tracking-tight leading-snug break-words">
                             {emp ? `${emp.firstName} ${emp.lastName}` : 'Former Staff'}
                           </h4>
-                          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 capitalize">
-                            {payout.reason.replace('_', ' ')} &bull; {payout.paymentMethod.replace('_', ' ')}
+                          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 capitalize truncate">
+                            {payout.schemeName || 'Staff Welfare Fund'} &bull; {payout.reason.replace('_', ' ')}
                           </p>
                         </div>
                       </div>
@@ -1857,9 +2319,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                   type="button"
                   onClick={() => {
                     setIsSpeedDialOpen(false);
-                    setPayoutEmpId('');
-                    setPayoutAmount(0);
-                    setIsPayoutModalOpen(true);
+                    openPayoutModalFor();
                   }}
                   className="flex items-center gap-2.5 group cursor-pointer active:scale-95 transition-all outline-none"
                 >
@@ -2054,7 +2514,8 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
               </button>
               <button
                 type="submit"
-                className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-xs font-bold app-primary-btn active:scale-95 transition shadow-sm cursor-pointer"
+                disabled={isWriteDisabled}
+                className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-xs font-bold app-primary-btn active:scale-95 transition shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Save Deduction
               </button>
@@ -2098,7 +2559,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                 <span className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider shrink-0">Scheme:</span>
                 <select
                   value={bulkScheme}
-                  onChange={(e) => setBulkScheme(e.target.value)}
+                  onChange={(e) => loadBulkRowsForScheme(e.target.value)}
                   className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-900 dark:text-zinc-100 shadow-2xs focus:outline-none focus:ring-1 focus:ring-zinc-400 max-w-[180px] sm:max-w-none truncate"
                 >
                   {effectiveSchemes.length === 0 ? (
@@ -2116,10 +2577,12 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                   onChange={(e: any) => {
                     const mode = e.target.value as 'fixed' | 'percent_take_home';
                     setBatchMode(mode);
+                    const schemeObj = effectiveSchemes.find(s => s.name === bulkScheme) || defaultSchemeObj;
+                    const schemeDefault = Number(schemeObj?.defaultAmount) || 5000;
                     if (mode === 'percent_take_home' && batchValue > 100) {
                       setBatchValue(5);
                     } else if (mode === 'fixed' && batchValue <= 100) {
-                      setBatchValue(5000);
+                      setBatchValue(schemeDefault);
                     }
                   }}
                   className="bg-white dark:bg-zinc-800 border border-zinc-200/90 dark:border-zinc-700/90 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-zinc-900 dark:text-zinc-100 shadow-2xs cursor-pointer focus:outline-none focus:ring-1 focus:ring-zinc-400 shrink-0"
@@ -2236,6 +2699,17 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                               &gt; 1/3 cap
                             </span>
                           )}
+                          {(() => {
+                            if (!row.isSelected || row.amount <= 0) return null;
+                            const bulkSchemeObj = effectiveSchemes.find(s => s.name === bulkScheme);
+                            const check = evaluateContributionBounds(bulkSchemeObj, row.amount);
+                            if (check.valid || !check.warning) return null;
+                            return (
+                              <span className="block text-[9px] text-amber-600 dark:text-amber-400 font-medium mt-0.5">
+                                {check.warning}
+                              </span>
+                            );
+                          })()}
                         </td>
                       </tr>
                     );
@@ -2363,8 +2837,9 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                 </button>
                 <button
                   type="button"
+                  disabled={isWriteDisabled}
                   onClick={handleSaveBulk}
-                  className="px-3.5 py-1.5 rounded-xl text-xs font-semibold app-primary-btn active:scale-95 transition shadow-sm"
+                  className="px-3.5 py-1.5 rounded-xl text-xs font-semibold app-primary-btn active:scale-95 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Save Deductions
                 </button>
@@ -2418,10 +2893,18 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                   onChange={(e) => {
                     const id = e.target.value;
                     setPayoutEmpId(id);
-                    const s = employeeSummaries.find(x => x.employeeId === id);
-                    if (s) {
-                      setPayoutAmount(s.currentBalance > 0 ? s.currentBalance : 0);
-                    }
+                    const empSchemes = employeeSchemeSummaries.filter(x => x.employeeId === id);
+                    const preferred = (selectedScheme !== 'All' && empSchemes.some(s => s.schemeName === selectedScheme))
+                      ? selectedScheme
+                      : (empSchemes[0]?.schemeName || defaultSchemeObj?.name || 'Staff Welfare Fund');
+                    setPayoutSchemeMode(preferred);
+                    const found = empSchemes.find(s => s.schemeName === preferred);
+                    setPayoutAmount(found ? Math.max(0, found.currentBalance) : 0);
+                    const splits: Record<string, { selected: boolean; amount: number }> = {};
+                    empSchemes.forEach(s => {
+                      splits[s.schemeName] = { selected: s.currentBalance > 0, amount: Math.max(0, s.currentBalance) };
+                    });
+                    setCombinedSchemeSplits(splits);
                   }}
                   className="w-full bg-zinc-50/70 dark:bg-zinc-900/60 border border-zinc-200/80 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-medium text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-400 shadow-2xs"
                 >
@@ -2434,15 +2917,124 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                 </select>
               </div>
 
-              {/* Available Savings Balance Strip */}
-              {selectedPayoutEmpSummary && (
-                <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/60 flex justify-between items-center text-xs">
-                  <div className="flex items-center gap-2">
-                    <PiggyBank className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    <span className="text-emerald-900 dark:text-emerald-200 font-medium">Available Savings Balance</span>
+              {/* Scheme Source Selector (Single Scheme OR Combined Multi-Scheme Withdrawal) */}
+              {payoutEmpId && (
+                <div>
+                  <label className="block text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider mb-1.5">
+                    Withdraw From Scheme
+                  </label>
+                  <select
+                    value={payoutSchemeMode}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setPayoutSchemeMode(val);
+                      if (val === '__COMBINED__') {
+                        const splits: Record<string, { selected: boolean; amount: number }> = {};
+                        selectedPayoutEmpSchemes.forEach(s => {
+                          splits[s.schemeName] = {
+                            selected: s.currentBalance > 0,
+                            amount: Math.max(0, s.currentBalance),
+                          };
+                        });
+                        setCombinedSchemeSplits(splits);
+                      } else {
+                        const found = selectedPayoutEmpSchemes.find(s => s.schemeName === val);
+                        setPayoutAmount(found ? Math.max(0, found.currentBalance) : 0);
+                      }
+                    }}
+                    className="w-full bg-zinc-50/70 dark:bg-zinc-900/60 border border-zinc-200/80 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-medium text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-400 shadow-2xs"
+                  >
+                    {selectedPayoutEmpSchemes.length > 1 && (
+                      <option value="__COMBINED__">
+                        Combined — Multiple Schemes ({formatNaira(selectedPayoutEmpSchemes.reduce((sum, s) => sum + Math.max(0, s.currentBalance), 0))})
+                      </option>
+                    )}
+                    {selectedPayoutEmpSchemes.length > 0 ? (
+                      selectedPayoutEmpSchemes.map(s => (
+                        <option key={s.schemeName} value={s.schemeName}>
+                          {s.schemeName} (Bal: {formatNaira(s.currentBalance)})
+                        </option>
+                      ))
+                    ) : (
+                      effectiveSchemes.map(s => (
+                        <option key={s.id} value={s.name}>{s.name}</option>
+                      ))
+                    )}
+                  </select>
+                </div>
+              )}
+
+              {/* Combined Multi-Scheme Allocation List */}
+              {payoutEmpId && payoutSchemeMode === '__COMBINED__' && selectedPayoutEmpSchemes.length > 1 && (
+                <div className="p-3 rounded-xl border border-indigo-200/70 dark:border-indigo-800/60 bg-indigo-50/40 dark:bg-indigo-950/20 space-y-2">
+                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                    <span>Split Withdrawal Across Schemes</span>
+                    <span className="font-mono">Total: {formatNaira(combinedTotalAmount)}</span>
                   </div>
-                  <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 text-sm">
-                    {formatNaira(selectedPayoutEmpSummary.currentBalance)}
+                  <div className="space-y-1.5">
+                    {selectedPayoutEmpSchemes.map(s => {
+                      const entry = combinedSchemeSplits[s.schemeName] || { selected: false, amount: 0 };
+                      return (
+                        <div
+                          key={s.schemeName}
+                          className="flex items-center justify-between gap-2 bg-white dark:bg-zinc-900/80 border border-zinc-200/80 dark:border-zinc-800 rounded-lg px-2.5 py-1.5"
+                        >
+                          <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={entry.selected}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setCombinedSchemeSplits(prev => ({
+                                  ...prev,
+                                  [s.schemeName]: {
+                                    selected: checked,
+                                    amount: checked && (prev[s.schemeName]?.amount || 0) <= 0 ? Math.max(0, s.currentBalance) : (prev[s.schemeName]?.amount || 0),
+                                  },
+                                }));
+                              }}
+                              className="rounded cursor-pointer text-zinc-900 focus:ring-0"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">{s.schemeName}</div>
+                              <div className="text-[10px] font-mono text-zinc-400">Bal: {formatNaira(s.currentBalance)}</div>
+                            </div>
+                          </label>
+                          <div className="relative flex items-center shrink-0">
+                            <span className="absolute left-2 text-[11px] text-zinc-400 font-mono">₦</span>
+                            <input
+                              type="number"
+                              step="any"
+                              disabled={!entry.selected}
+                              value={entry.amount || ''}
+                              onChange={(e) => {
+                                const val = Math.max(0, parseFloat(e.target.value) || 0);
+                                setCombinedSchemeSplits(prev => ({
+                                  ...prev,
+                                  [s.schemeName]: { ...entry, amount: val },
+                                }));
+                              }}
+                              className="w-24 pl-5 pr-2 py-1 text-right bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-mono font-bold text-zinc-900 dark:text-zinc-100 disabled:opacity-40 focus:outline-none focus:ring-1 focus:ring-zinc-400"
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Available Savings Balance Strip */}
+              {selectedPayoutEmpSummary && payoutSchemeMode !== '__COMBINED__' && (
+                <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/60 flex justify-between items-center text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <PiggyBank className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span className="text-emerald-900 dark:text-emerald-200 font-medium truncate">
+                      Available ({payoutSchemeMode || 'Scheme'})
+                    </span>
+                  </div>
+                  <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 text-sm shrink-0">
+                    {formatNaira(selectedPayoutActiveBalance)}
                   </span>
                 </div>
               )}
@@ -2451,16 +3043,23 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider mb-1.5">
-                    Payout Amount (₦)
+                    {payoutSchemeMode === '__COMBINED__' ? 'Total Combined Payout (₦)' : 'Payout Amount (₦)'}
                   </label>
                   <div className="relative flex items-center">
                     <span className="absolute left-3 text-xs text-zinc-400 font-mono">₦</span>
                     <input
                       type="number"
                       step="any"
-                      value={payoutAmount || ''}
-                      onChange={(e) => setPayoutAmount(Math.max(0, parseFloat(e.target.value) || 0))}
-                      className="w-full pl-7 pr-3 py-2 bg-zinc-50/70 dark:bg-zinc-900/60 border border-zinc-200/80 dark:border-zinc-800 rounded-xl text-xs font-mono font-bold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-400 shadow-2xs"
+                      readOnly={payoutSchemeMode === '__COMBINED__'}
+                      value={payoutSchemeMode === '__COMBINED__' ? (combinedTotalAmount || '') : (payoutAmount || '')}
+                      onChange={(e) => {
+                        if (payoutSchemeMode !== '__COMBINED__') {
+                          setPayoutAmount(Math.max(0, parseFloat(e.target.value) || 0));
+                        }
+                      }}
+                      className={`w-full pl-7 pr-3 py-2 bg-zinc-50/70 dark:bg-zinc-900/60 border border-zinc-200/80 dark:border-zinc-800 rounded-xl text-xs font-mono font-bold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-400 shadow-2xs ${
+                        payoutSchemeMode === '__COMBINED__' ? 'opacity-80 cursor-not-allowed' : ''
+                      }`}
                     />
                   </div>
                 </div>
@@ -2587,6 +3186,46 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                 />
               </div>
 
+              {/* Scheme Rule Compliance Banner (Live Check) */}
+              {payoutEmpId && payoutRuleCheck.violations.length > 0 && (
+                <div
+                  className={`p-3 rounded-xl border space-y-2 text-xs ${
+                    payoutRuleCheck.hasStrictBlock
+                      ? 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/70 text-rose-800 dark:text-rose-200'
+                      : 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-200'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 font-bold text-[11px] uppercase tracking-wider">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {payoutRuleCheck.hasStrictBlock
+                        ? 'Blocked by Scheme Rule'
+                        : `Scheme Rule Advisory (${payoutRuleCheck.violations.length})`}
+                    </span>
+                  </div>
+                  <ul className="space-y-1 text-[11px] list-disc pl-4">
+                    {payoutRuleCheck.violations.map((v, idx) => (
+                      <li key={`${v.schemeName}_${v.code}_${idx}`}>
+                        <strong>{v.label}:</strong> {v.detail}
+                      </li>
+                    ))}
+                  </ul>
+                  {!payoutRuleCheck.hasStrictBlock && (
+                    <label className="flex items-center gap-2 pt-1.5 border-t border-amber-200/70 dark:border-amber-800/60 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={payoutRuleOverride}
+                        onChange={(e) => setPayoutRuleOverride(e.target.checked)}
+                        className="rounded cursor-pointer text-amber-700 focus:ring-0"
+                      />
+                      <span className="text-[11px] font-semibold">
+                        Admin Override — Approve disbursement despite scheme rule(s)
+                      </span>
+                    </label>
+                  )}
+                </div>
+              )}
+
               {/* Notes */}
               <div>
                 <label className="block text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider mb-1.5">
@@ -2614,7 +3253,12 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  disabled={isWriteDisabled || !payoutEmpId || payoutAmount <= 0}
+                  disabled={
+                    isWriteDisabled ||
+                    !payoutEmpId ||
+                    (payoutSchemeMode === '__COMBINED__' ? combinedTotalAmount <= 0 : payoutAmount <= 0) ||
+                    (payoutRuleCheck.violations.length > 0 && (payoutRuleCheck.hasStrictBlock || !payoutRuleOverride))
+                  }
                   className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-xs font-bold app-primary-btn active:scale-95 transition shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Record Disbursement
@@ -2626,7 +3270,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
       )}
 
       {/* EMPLOYEE CUMULATIVE STATEMENT MODAL */}
-      {selectedLedgerEmpId && (
+      {selectedLedgerTarget && (
         <div 
           className="fixed inset-0 z-50 flex flex-col justify-end sm:justify-center sm:items-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
         >
@@ -2639,10 +3283,11 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
             </div>
 
             {(() => {
-              const emp = employees.find(e => e.id === selectedLedgerEmpId);
-              const summary = employeeSummaries.find(s => s.employeeId === selectedLedgerEmpId);
+              const emp = employees.find(e => e.id === selectedLedgerTarget.employeeId);
+              const targetScheme = selectedLedgerTarget.schemeName; // 'All' or specific schemeName
+              const empSchemesList = employeeSchemeSummaries.filter(s => s.employeeId === selectedLedgerTarget.employeeId);
               const empContribs = contributions
-                .filter(c => c.employeeId === selectedLedgerEmpId)
+                .filter(c => c.employeeId === selectedLedgerTarget.employeeId && (targetScheme === 'All' || (c.schemeName?.trim() || 'Staff Welfare Fund') === targetScheme))
                 .map(c => {
                   let dateStr = '';
                   if (c.periodKey) {
@@ -2660,18 +3305,18 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                   return {
                     date: dateStr,
                     type: 'Monthly Deduction' as const,
-                    scheme: c.schemeName,
+                    scheme: c.schemeName || 'Staff Welfare Fund',
                     inflow: Number(c.amount) || 0,
                     outflow: 0,
                     notes: `Period: ${c.periodKey}`,
                   };
                 });
               const empPayouts = payouts
-                .filter(p => p.employeeId === selectedLedgerEmpId)
+                .filter(p => p.employeeId === selectedLedgerTarget.employeeId && (targetScheme === 'All' || (p.schemeName?.trim() || 'Staff Welfare Fund') === targetScheme))
                 .map(p => ({
                   date: p.payoutDate,
                   type: 'Payout / Withdrawal' as const,
-                  scheme: p.schemeName,
+                  scheme: p.schemeName || 'Staff Welfare Fund',
                   inflow: 0,
                   outflow: Number(p.amount) || 0,
                   notes: `${p.reason.replace('_', ' ')} (${p.paymentMethod.replace('_', ' ')})`,
@@ -2688,85 +3333,159 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                 running += (tx.inflow - tx.outflow);
                 return { ...tx, balance: running };
               });
+              const totalSaved = empContribs.reduce((s, c) => s + c.inflow, 0);
+              const totalPaidOut = empPayouts.reduce((s, p) => s + p.outflow, 0);
+              const currentBalance = totalSaved - totalPaidOut;
 
               return (
                 <>
-                  <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800/80">
-                    <div>
-                      <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                  <div className="flex items-center justify-between gap-2 px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800/80">
+                    <div className="min-w-0">
+                      <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
                         Staff Contribution & Savings Statement
                       </h2>
-                      <p className="text-[11px] text-zinc-500">
+                      <p className="text-[11px] text-zinc-500 truncate">
                         {emp?.firstName} {emp?.lastName} ({emp?.code}) — {emp?.department}
                       </p>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {empSchemesList.length > 1 && (
+                        <select
+                          value={targetScheme}
+                          onChange={(e) => setSelectedLedgerTarget({ employeeId: selectedLedgerTarget.employeeId, schemeName: e.target.value })}
+                          className="h-8 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 text-[11px] font-medium text-zinc-800 dark:text-zinc-200 max-w-[140px] truncate cursor-pointer"
+                          aria-label="Filter statement by scheme"
+                        >
+                          <option value="All">All Schemes</option>
+                          {empSchemesList.map(s => (
+                            <option key={s.schemeName} value={s.schemeName}>{s.schemeName}</option>
+                          ))}
+                        </select>
+                      )}
                       <button
                         onClick={() => window.print()}
                         className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
                         title="Print Statement"
+                        aria-label="Print Statement"
                       >
                         <Printer className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
 
-                  <div className="p-4 space-y-3 flex-1 overflow-y-auto text-xs">
-                    {/* Summary Card */}
-                    <div className="grid grid-cols-3 gap-2 p-3 bg-zinc-50 dark:bg-zinc-800/40 app-subtle-surface rounded-lg border border-zinc-200 dark:border-zinc-800 text-center">
-                      <div>
-                        <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-medium">Total Saved</div>
-                        <div className="font-mono font-bold text-zinc-900 dark:text-zinc-100 text-sm mt-0.5">
-                          {formatNaira(summary?.totalContributed || 0)}
+                  {/* Pinned Summary Card (Never scrolls with table) */}
+                  <div className="shrink-0 px-4 pt-3 pb-2.5 border-b border-zinc-100 dark:border-zinc-800/80">
+                    <div className="bg-zinc-50 dark:bg-zinc-800/40 app-subtle-surface rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                      {/* Mobile Layout (< sm): Full-width stacked rows so amounts up to Billions/Trillions never overflow or collide */}
+                      <div className="sm:hidden divide-y divide-zinc-200/70 dark:divide-zinc-700/50">
+                        <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                          <span className="text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-semibold shrink-0">
+                            Current Balance
+                          </span>
+                          <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-sm tabular-nums text-right">
+                            {formatNaira(currentBalance)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-3 px-3.5 py-2">
+                          <span className="text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-medium shrink-0">
+                            Total Saved
+                          </span>
+                          <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100 text-xs tabular-nums text-right">
+                            {formatNaira(totalSaved)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-3 px-3.5 py-2">
+                          <span className="text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-medium shrink-0">
+                            Total Paid Out
+                          </span>
+                          <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400 text-xs tabular-nums text-right">
+                            {formatNaira(totalPaidOut)}
+                          </span>
                         </div>
                       </div>
-                      <div>
-                        <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-medium">Total Paid Out</div>
-                        <div className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-sm mt-0.5">
-                          {formatNaira(summary?.totalDisbursed || 0)}
+
+                      {/* Desktop Layout (sm+): Balanced 3-column grid with overflow protection */}
+                      <div className="hidden sm:grid sm:grid-cols-3 divide-x divide-zinc-200/70 dark:divide-zinc-700/50 text-center">
+                        <div className="p-3 min-w-0">
+                          <div className="text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-medium">
+                            Total Saved
+                          </div>
+                          <div className="font-mono font-bold text-zinc-900 dark:text-zinc-100 text-sm mt-0.5 tabular-nums break-words">
+                            {formatNaira(totalSaved)}
+                          </div>
                         </div>
-                      </div>
-                      <div>
-                        <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-medium">Current Balance</div>
-                        <div className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-sm mt-0.5">
-                          {formatNaira(summary?.currentBalance || 0)}
+                        <div className="p-3 min-w-0">
+                          <div className="text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-medium">
+                            Total Paid Out
+                          </div>
+                          <div className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-sm mt-0.5 tabular-nums break-words">
+                            {formatNaira(totalPaidOut)}
+                          </div>
+                        </div>
+                        <div className="p-3 min-w-0">
+                          <div className="text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-medium">
+                            Current Balance
+                          </div>
+                          <div className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-sm mt-0.5 tabular-nums break-words">
+                            {formatNaira(currentBalance)}
+                          </div>
                         </div>
                       </div>
                     </div>
+                  </div>
 
-                    {/* Transactions Table */}
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-zinc-100 dark:bg-zinc-800 app-subtle-surface text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-semibold">
+                  {/* Independently Scrollable Transactions Table (2D scroll with Frozen Date Column & Sticky Header) */}
+                  <div className="flex-1 min-h-0 overflow-auto text-xs">
+                    <table className="w-full min-w-[600px] text-left text-xs border-separate border-spacing-0">
+                      <thead className="text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-semibold">
                         <tr>
-                          <th className="p-2">Date</th>
-                          <th className="p-2">Description</th>
-                          <th className="p-2 text-right">Inflow (+)</th>
-                          <th className="p-2 text-right">Outflow (-)</th>
-                          <th className="p-2 text-right">Balance</th>
+                          <th className="sticky top-0 left-0 z-30 bg-zinc-100 dark:bg-zinc-800 app-subtle-surface px-3 py-2.5 whitespace-nowrap border-b border-r border-zinc-200 dark:border-zinc-700/80 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]">
+                            Date
+                          </th>
+                          <th className="sticky top-0 z-20 bg-zinc-100 dark:bg-zinc-800 app-subtle-surface px-3 py-2.5 whitespace-nowrap border-b border-zinc-200 dark:border-zinc-700/80">
+                            Scheme
+                          </th>
+                          <th className="sticky top-0 z-20 bg-zinc-100 dark:bg-zinc-800 app-subtle-surface px-3 py-2.5 whitespace-nowrap border-b border-zinc-200 dark:border-zinc-700/80">
+                            Description
+                          </th>
+                          <th className="sticky top-0 z-20 bg-zinc-100 dark:bg-zinc-800 app-subtle-surface px-3 py-2.5 text-right whitespace-nowrap border-b border-zinc-200 dark:border-zinc-700/80">
+                            Inflow (+)
+                          </th>
+                          <th className="sticky top-0 z-20 bg-zinc-100 dark:bg-zinc-800 app-subtle-surface px-3 py-2.5 text-right whitespace-nowrap border-b border-zinc-200 dark:border-zinc-700/80">
+                            Outflow (-)
+                          </th>
+                          <th className="sticky top-0 z-20 bg-zinc-100 dark:bg-zinc-800 app-subtle-surface px-3 py-2.5 text-right whitespace-nowrap border-b border-zinc-200 dark:border-zinc-700/80">
+                            Balance
+                          </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                      <tbody>
                         {rowsWithRunning.length === 0 ? (
                           <tr>
-                            <td colSpan={5} className="p-4 text-center text-zinc-400">
+                            <td colSpan={6} className="p-6 text-center text-zinc-400">
                               No contribution or payout transactions recorded for this staff member yet.
                             </td>
                           </tr>
                         ) : (
                           rowsWithRunning.map((row, idx) => (
-                            <tr key={idx} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/30">
-                              <td className="p-2 font-mono text-zinc-500">{formatDate(row.date)}</td>
-                              <td className="p-2">
-                                <div className="font-medium text-zinc-800 dark:text-zinc-200">{row.type}</div>
-                                <div className="text-[10px] text-zinc-400">{row.notes}</div>
+                            <tr key={idx} className="group hover:bg-zinc-50 dark:hover:bg-zinc-800/30">
+                              <td className="sticky left-0 z-10 bg-white dark:bg-[#121215] app-surface-card group-hover:bg-zinc-50 dark:group-hover:bg-zinc-800/50 px-3 py-2.5 font-mono text-zinc-500 whitespace-nowrap border-b border-r border-zinc-200/80 dark:border-zinc-800 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
+                                {formatDate(row.date)}
                               </td>
-                              <td className="p-2 text-right font-mono text-zinc-700 dark:text-zinc-300">
+                              <td className="px-3 py-2.5 border-b border-zinc-200/80 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
+                                {row.scheme}
+                              </td>
+                              <td className="px-3 py-2.5 border-b border-zinc-200/80 dark:border-zinc-800 min-w-[150px]">
+                                <div className="font-medium text-zinc-800 dark:text-zinc-200 whitespace-nowrap">{row.type}</div>
+                                <div className="text-[10px] text-zinc-400 whitespace-nowrap">{row.notes}</div>
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-mono tabular-nums text-zinc-700 dark:text-zinc-300 whitespace-nowrap border-b border-zinc-200/80 dark:border-zinc-800">
                                 {row.inflow > 0 ? formatNaira(row.inflow) : '—'}
                               </td>
-                              <td className="p-2 text-right font-mono text-emerald-600 dark:text-emerald-400">
+                              <td className="px-3 py-2.5 text-right font-mono tabular-nums text-emerald-600 dark:text-emerald-400 whitespace-nowrap border-b border-zinc-200/80 dark:border-zinc-800">
                                 {row.outflow > 0 ? formatNaira(row.outflow) : '—'}
                               </td>
-                              <td className="p-2 text-right font-mono font-bold text-zinc-900 dark:text-zinc-100">
+                              <td className="px-3 py-2.5 text-right font-mono tabular-nums font-bold text-zinc-900 dark:text-zinc-100 whitespace-nowrap border-b border-zinc-200/80 dark:border-zinc-800">
                                 {formatNaira(row.balance)}
                               </td>
                             </tr>
@@ -2778,7 +3497,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
 
                   <div className="p-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 app-subtle-surface flex justify-end">
                     <button
-                      onClick={() => setSelectedLedgerEmpId(null)}
+                      onClick={() => setSelectedLedgerTarget(null)}
                       className="px-4 py-1.5 rounded text-xs font-medium app-primary-btn"
                     >
                       Close Statement

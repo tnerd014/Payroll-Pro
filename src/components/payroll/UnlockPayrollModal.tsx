@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Unlock, Lock, AlertTriangle, X } from 'lucide-react';
+import { Unlock, Lock, AlertTriangle } from 'lucide-react';
 import { PayrollSnapshot } from '../../types';
 
 interface UnlockPayrollModalProps {
@@ -52,12 +52,6 @@ export const UnlockPayrollModal: React.FC<UnlockPayrollModalProps> = ({
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1 rounded text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Content */}

@@ -20,6 +20,7 @@ interface CompanyTrashPageProps {
     companyId: string,
     downloadBackup?: boolean
   ) => { success: boolean; error?: string };
+  isReadOnly?: boolean;
 }
 
 export const CompanyTrashPage: React.FC<CompanyTrashPageProps> = ({
@@ -28,6 +29,7 @@ export const CompanyTrashPage: React.FC<CompanyTrashPageProps> = ({
   backLabel = 'Authorized Staff',
   onRestoreCompany,
   onPermanentlyDeleteCompany,
+  isReadOnly = false,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
@@ -73,6 +75,7 @@ export const CompanyTrashPage: React.FC<CompanyTrashPageProps> = ({
   }, [currentPage, totalPages]);
 
   const handleConfirmPurge = () => {
+    if (isReadOnly) return;
     if (!purgingCompany || !onPermanentlyDeleteCompany) return;
     const nameMatches =
       purgeConfirmText.trim().toLowerCase() === purgingCompany.name.trim().toLowerCase();
@@ -273,8 +276,10 @@ export const CompanyTrashPage: React.FC<CompanyTrashPageProps> = ({
                       {onRestoreCompany && (
                         <button
                           type="button"
-                          onClick={() => onRestoreCompany(comp.id)}
-                          className="h-8 px-3 rounded-lg bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:opacity-90 text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
+                          disabled={isReadOnly}
+                          title={isReadOnly ? 'Restoring companies is disabled while offline' : undefined}
+                          onClick={() => { if (!isReadOnly) onRestoreCompany(comp.id); }}
+                          className="h-8 px-3 rounded-lg bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:opacity-90 text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           <span>Restore</span>
@@ -283,13 +288,15 @@ export const CompanyTrashPage: React.FC<CompanyTrashPageProps> = ({
                       {onPermanentlyDeleteCompany && (
                         <button
                           type="button"
+                          disabled={isReadOnly}
                           onClick={() => {
+                            if (isReadOnly) return;
                             setPurgingCompany(comp);
                             setPurgeConfirmText('');
                             setPurgeDownloadBackup(true);
                           }}
-                          title="Delete permanently"
-                          className="h-8 w-8 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-800 inline-flex items-center justify-center transition cursor-pointer"
+                          title={isReadOnly ? 'Deleting companies is disabled while offline' : 'Delete permanently'}
+                          className="h-8 w-8 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-800 inline-flex items-center justify-center transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -332,8 +339,10 @@ export const CompanyTrashPage: React.FC<CompanyTrashPageProps> = ({
                       {onRestoreCompany && (
                         <button
                           type="button"
-                          onClick={() => onRestoreCompany(comp.id)}
-                          className="h-8 px-2.5 rounded-lg bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:opacity-90 text-xs font-medium inline-flex items-center gap-1 transition cursor-pointer"
+                          disabled={isReadOnly}
+                          title={isReadOnly ? 'Restoring companies is disabled while offline' : undefined}
+                          onClick={() => { if (!isReadOnly) onRestoreCompany(comp.id); }}
+                          className="h-8 px-2.5 rounded-lg bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:opacity-90 text-xs font-medium inline-flex items-center gap-1 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           <span>Restore</span>
@@ -342,13 +351,15 @@ export const CompanyTrashPage: React.FC<CompanyTrashPageProps> = ({
                       {onPermanentlyDeleteCompany && (
                         <button
                           type="button"
+                          disabled={isReadOnly}
                           onClick={() => {
+                            if (isReadOnly) return;
                             setPurgingCompany(comp);
                             setPurgeConfirmText('');
                             setPurgeDownloadBackup(true);
                           }}
-                          title="Delete permanently"
-                          className="h-8 w-8 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 inline-flex items-center justify-center transition cursor-pointer"
+                          title={isReadOnly ? 'Deleting companies is disabled while offline' : 'Delete permanently'}
+                          className="h-8 w-8 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 inline-flex items-center justify-center transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>

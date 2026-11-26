@@ -85,6 +85,7 @@ interface DesktopTitleBarProps {
   payouts?: ContributionPayout[];
   absences?: EmployeeAbsenceRecord[];
   snapshots?: PayrollSnapshot[];
+  isReadOnly?: boolean;
 }
 
 export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
@@ -116,8 +117,10 @@ export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
   payouts = [],
   absences = [],
   snapshots = [],
+  isReadOnly = false,
 }) => {
   const isAuditor = currentUser?.role === 'Auditor';
+  const isWriteDisabled = isAuditor || isReadOnly;
   const isLocalUser = currentUser?.id === 'local_offline_operator' || isStandaloneOfflineMode() || !getSavedCloudConfig().isEnabled;
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -558,7 +561,7 @@ export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
 
       if ((e.ctrlKey || e.metaKey) && (e.key === 'n' || e.key === 'N')) {
         e.preventDefault();
-        if (!isAuditor) {
+        if (!isWriteDisabled) {
           onTriggerAddEmployee?.();
         }
       } else if ((e.ctrlKey || e.metaKey) && (e.key === 'p' || e.key === 'P')) {
@@ -666,7 +669,7 @@ export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
 
           {activeMenu === 'file' && (
             <div className="app-surface-card absolute left-0 top-full mt-1 w-56 bg-white dark:bg-[#121215] text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-800 rounded-lg shadow-xl py-1 text-xs z-[10000] animate-in fade-in duration-100">
-              {!isAuditor && (
+              {!isWriteDisabled && (
                 <button
                   onClick={() => { onTriggerAddEmployee?.(); setActiveMenu(null); }}
                   className="w-full text-left px-3 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center justify-between cursor-pointer rounded-xs transition-colors"
@@ -1145,11 +1148,11 @@ export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
           </div>
         ) : !isOnline ? (
           <div 
-            title="Offline — changes saved locally and will sync when reconnected"
+            title="Offline (Read-Only) — changes are disabled until reconnected"
             className="app-header-pill app-header-text flex items-center gap-1.5 text-[11px] font-medium select-none px-2 py-0.5 rounded-md border shadow-xs"
           >
             <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0 animate-pulse" />
-            <span>{hasPendingSync ? 'Offline (pending sync)' : 'Offline'}</span>
+            <span>Offline (Read-Only)</span>
           </div>
         ) : hasPendingSync ? (
           <div 

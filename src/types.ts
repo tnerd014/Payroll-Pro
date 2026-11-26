@@ -237,6 +237,34 @@ export interface PayrollSnapshotTotals {
   totalAbsenceDeducted?: number;
 }
 
+export interface ContributionSchemeRules {
+  // Tier 1: Eligibility & Withdrawal Protection
+  minContributionMonths?: number;        // e.g. 6 months lock-in before payout (0 = none)
+  requireConsecutiveMonths?: boolean;    // true = consecutive months; false = cumulative total months
+  maxPartialWithdrawalPercent?: number;  // e.g. 50 (% of balance for partial withdrawals; 0 or 100 = no cap)
+  minRetainedBalance?: number;           // Min ₦ that must stay in ledger after non-exit payout (0 = none)
+  withdrawalCooldownMonths?: number;     // Min months between payouts in this scheme (0 = none)
+  blockPayoutWithActiveLoan?: boolean;   // Warn/block non-exit payout if employee has an active loan balance > 0
+
+  // Tier 2: Contribution Bounds, Payout Window & Pool Liquidity Limits
+  minMonthlyContribution?: number;       // Min monthly deduction ₦ (0 = none)
+  maxMonthlyContribution?: number;       // Max monthly deduction ₦ (0 = none)
+  allowedPayoutMonths?: string[];        // e.g. ['jun', 'dec'] (empty = any month)
+  maxPayoutStaffPerMonth?: number;       // Max distinct staff who can payout in the same month (0 = unlimited)
+  minPayoutAmount?: number;              // Min single payout amount ₦ (0 = none)
+  maxPayoutAmount?: number;              // Max single payout amount ₦ (0 = none)
+
+  // Enforcement & Exemptions
+  exemptExitAndEmergency?: boolean;      // Bypass lock-in/caps/slots for exit & emergency payouts (default true)
+  enforcementMode?: 'warn_override' | 'strict_block'; // default 'warn_override'
+}
+
+export interface ContributionSchemeRemittance {
+  bankName?: string;
+  accountNumber?: string;
+  accountName?: string;
+}
+
 export interface ContributionScheme {
   id: string;
   name: string; // e.g. 'Staff Welfare Fund', 'Cooperative Society', 'Thrift / Ajo'
@@ -244,6 +272,8 @@ export interface ContributionScheme {
   defaultAmount?: number;
   defaultMode?: 'fixed' | 'percentage_basic' | 'percentage_gross';
   isDefault?: boolean;
+  rules?: ContributionSchemeRules;
+  remittanceAccount?: ContributionSchemeRemittance;
 }
 
 export interface EmployeeContribution {
@@ -265,7 +295,7 @@ export interface ContributionPayout {
   schemeName: string;
   amount: number;
   payoutDate: string; // ISO date YYYY-MM-DD
-  reason: 'annual_payout' | 'partial_withdrawal' | 'exit_settlement' | 'other';
+  reason: 'annual_payout' | 'partial_withdrawal' | 'emergency_aid' | 'exit_refund' | 'exit_settlement' | 'other';
   paymentMethod: 'bank_transfer' | 'cheque' | 'cash';
   disbursementMode?: 'separate' | 'with_salary';
   payrollPeriodKey?: string; // e.g. '2026-nov' when disbursementMode === 'with_salary'

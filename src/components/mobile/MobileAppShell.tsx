@@ -411,6 +411,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
                     isPhoneFramePreview={isPhoneFramePreview}
                     onTogglePhoneFrame={onTogglePhoneFrame}
                     onNavigate={handleNavigate}
+                    isOffline={isCloudOffline}
                 />
             )}
 
@@ -509,6 +510,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
                         contributions={contributions}
                         payouts={contributionPayouts}
                         schemes={contributionSchemes}
+                        loans={loans}
                         company={company}
                         monthLabel={monthLabel}
                         selectedMonth={selectedMonth}
@@ -559,11 +561,12 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
                         onBack={() => onNavigate('payroll')}
                         loans={loans}
                         isLocked={isLocked}
-                        onEmailPayslips={!isAuditor ? (ctx) => {
+                        isReadOnly={isCloudOffline}
+                        onEmailPayslips={!isAuditor && !isCloudOffline ? (ctx) => {
                             setEmailModalContext(ctx || null);
                             setIsEmailPayslipsOpen(true);
                         } : undefined}
-                        onWhatsAppPayslips={!isAuditor ? (ctx) => {
+                        onWhatsAppPayslips={!isAuditor && !isCloudOffline ? (ctx) => {
                             setWhatsAppModalContext(ctx || null);
                             setIsWhatsAppPayslipsOpen(true);
                         } : undefined}
@@ -657,6 +660,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
                         isMobileView={true}
                         appTheme={appTheme}
                         onSelectTheme={onSelectTheme}
+                        isReadOnly={isCloudOffline}
                         isDarkTheme={isDarkTheme}
                         onToggleTheme={onToggleTheme}
                     />
@@ -724,6 +728,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
                     snapshots={snapshots}
                     payrollVariables={payrollVariables}
                     payeTaxVariables={payeTaxVariables}
+                    isReadOnly={isCloudOffline}
                 />
             )}
 
@@ -756,6 +761,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
                     snapshots={snapshots}
                     payrollVariables={payrollVariables}
                     payeTaxVariables={payeTaxVariables}
+                    isReadOnly={isCloudOffline}
                 />
             )}
 

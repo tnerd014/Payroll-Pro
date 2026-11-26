@@ -753,7 +753,7 @@ export const CustomizablePayslipView: React.FC<CustomizablePayslipViewProps> = (
       ...(item.contributionDetails && item.contributionDetails.length > 0
         ? item.contributionDetails.map((cd, idx) => ({
           id: `contribution_${idx}`,
-          label: `${config.welfareFundLabel || cd.schemeName || 'Staff Welfare Fund'}:`,
+          label: `${cd.schemeName || config.welfareFundLabel || 'Staff Welfare Fund'}:`,
           val: `-${formatNaira(cd.amount)}`
         }))
         : item.contributionDeduction && item.contributionDeduction > 0

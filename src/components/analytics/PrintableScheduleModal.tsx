@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Printer, ArrowLeft, ZoomIn, ZoomOut, RotateCcw, ShieldCheck, Check, X } from 'lucide-react';
+import { Printer, ArrowLeft, ZoomIn, ZoomOut, RotateCcw, ShieldCheck, Check } from 'lucide-react';
 import { CalculatedPayrollItem, CompanyProfile, Employee } from '../../types';
 import { formatNaira, formatDate } from '../../engine/payePensionEngine';
 import { PinchZoomContainer } from '../mobile/PinchZoomContainer';
@@ -420,7 +420,7 @@ export const PrintableScheduleModal: React.FC<PrintableScheduleModalProps> = ({
   if (!isOpen || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="print-modal-root app-shell-bg fixed top-9 inset-x-0 bottom-0 z-50 bg-[#f4f4f5] dark:bg-[#09090b] flex flex-col overflow-hidden text-zinc-900 dark:text-zinc-100 print:top-0 print:inset-0 print:bg-white print:z-auto">
+    <div className="print-modal-root app-shell-bg fixed top-0 sm:top-9 inset-x-0 bottom-0 z-[60] bg-[#f4f4f5] dark:bg-[#09090b] flex flex-col overflow-hidden text-zinc-900 dark:text-zinc-100 print:top-0 print:inset-0 print:bg-white print:z-auto">
       
       {/* Top Application Header Bar - no-print */}
       <div className="no-print app-surface-card h-12 bg-white dark:bg-[#121215] border-b border-zinc-200 dark:border-zinc-800 px-3 sm:px-6 flex items-center justify-between shrink-0">
@@ -480,33 +480,13 @@ export const PrintableScheduleModal: React.FC<PrintableScheduleModalProps> = ({
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-2">
-          {isMobile && (
-            <button
-              type="button"
-              onClick={() => setZoomFit(!zoomFit)}
-              className="app-subtle-surface px-2.5 py-1 text-xs font-semibold rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:opacity-90 text-zinc-700 dark:text-zinc-300 transition"
-              title="Toggle Zoom Fit"
-            >
-              {zoomFit ? '100%' : 'Fit'}
-            </button>
-          )}
-
+        <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={handlePrint}
-            className="app-primary-btn flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors shadow-xs cursor-pointer active:scale-95"
+            className="app-primary-btn flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors shadow-xs cursor-pointer active:scale-95"
           >
             <Printer className="w-3.5 h-3.5" />
-            <span>Print / Save PDF</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer shrink-0 ml-1"
-            title="Close (Esc)"
-          >
-            <X className="w-4 h-4" />
+            <span>Print</span>
           </button>
         </div>
       </div>

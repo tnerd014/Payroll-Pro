@@ -206,10 +206,12 @@ export const PayslipDesignerPage: React.FC<PayslipDesignerPageProps> = ({
           : 100;
 
   const handleSetFontSizePreset = (size: PayslipFontSize, scale: number) => {
+    if (isReadOnly) return;
     onUpdatePayslipDesign({ fontSize: size, fontScale: scale });
   };
 
   const handleAdjustFontScale = (delta: number) => {
+    if (isReadOnly) return;
     const next = Math.max(76, Math.min(140, currentFontScale + delta));
     const size: PayslipFontSize =
       next <= 90 ? 'compact' :
@@ -429,6 +431,7 @@ export const PayslipDesignerPage: React.FC<PayslipDesignerPageProps> = ({
 
   // Handle reordering sections
   const handleMoveSection = (id: PayslipSectionId, direction: 'up' | 'down') => {
+    if (isReadOnly) return;
     const list = [...payslipDesign.sectionOrder];
     const index = list.findIndex(s => s.id === id);
     if (index === -1) return;
@@ -446,6 +449,7 @@ export const PayslipDesignerPage: React.FC<PayslipDesignerPageProps> = ({
 
   // Handle toggle section visibility
   const handleToggleSection = (id: PayslipSectionId) => {
+    if (isReadOnly) return;
     const list = payslipDesign.sectionOrder.map(s => {
       if (s.id === id) {
         return { ...s, enabled: !s.enabled };
@@ -465,6 +469,7 @@ export const PayslipDesignerPage: React.FC<PayslipDesignerPageProps> = ({
 
   // Presets
   const applyPreset = (presetName: string) => {
+    if (isReadOnly) return;
     switch (presetName) {
       case 'modern-indigo':
         onUpdatePayslipDesign({
@@ -629,7 +634,9 @@ export const PayslipDesignerPage: React.FC<PayslipDesignerPageProps> = ({
               currentConfig={payslipDesign}
               savedPresets={savedPresets}
               activePresetName={activePresetName || activeCustomPreset?.name}
+              disabled={isReadOnly}
               onSelectTheme={(cfg, preset) => {
+                if (isReadOnly) return;
                 if (preset) {
                   setActivePresetId(preset.id);
                   setActivePresetName(preset.name);
@@ -817,7 +824,7 @@ export const PayslipDesignerPage: React.FC<PayslipDesignerPageProps> = ({
 
           {/* TAB 1: Section Arrangement ("able to move it around like design it") */}
           {activeTab === 'layout' && (
-            <div className="space-y-4">
+            <fieldset disabled={isReadOnly} className="app-readonly-fieldset space-y-4">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                   Section Order & Visibility
@@ -964,7 +971,7 @@ export const PayslipDesignerPage: React.FC<PayslipDesignerPageProps> = ({
                   </button>
                 </div>
               </div>
-            </div>
+            </fieldset>
           )}
 
           {/* TAB 2: Theme & Appearance ("the theme") */}
@@ -981,7 +988,7 @@ export const PayslipDesignerPage: React.FC<PayslipDesignerPageProps> = ({
             const currentWatermarkOpacity = typeof payslipDesign.watermarkOpacity === 'number' ? payslipDesign.watermarkOpacity : 0.04;
 
             return (
-              <div className="space-y-4">
+              <fieldset disabled={isReadOnly} className="app-readonly-fieldset space-y-4">
                 {/* 1. Interactive Color Swatch & Native Color Picker */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
@@ -1460,13 +1467,13 @@ export const PayslipDesignerPage: React.FC<PayslipDesignerPageProps> = ({
                     </p>
                   )}
                 </div>
-              </div>
+              </fieldset>
             );
           })()}
 
           {/* TAB 3: Text & Headers ("the text header") */}
           {activeTab === 'text' && (
-            <div className="space-y-3.5 text-xs">
+            <fieldset disabled={isReadOnly} className="app-readonly-fieldset space-y-3.5 text-xs">
               {/* Text & Font Size Quick Settings */}
               <div className="p-3 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg space-y-2">
                 <div className="flex items-center justify-between">
@@ -1830,12 +1837,12 @@ export const PayslipDesignerPage: React.FC<PayslipDesignerPageProps> = ({
                   placeholder="e.g. This is a computer generated payslip..."
                 />
               </div>
-            </div>
+            </fieldset>
           )}
 
           {/* TAB 4: Presets */}
           {activeTab === 'presets' && (
-            <div className="space-y-4 text-xs">
+            <fieldset disabled={isReadOnly} className="app-readonly-fieldset space-y-4 text-xs">
               {/* Active Preset Quick Update Banner */}
               {activeCustomPreset && (
                 <div className="p-3 bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-lg space-y-1.5">
@@ -1927,6 +1934,7 @@ export const PayslipDesignerPage: React.FC<PayslipDesignerPageProps> = ({
                             <button
                               type="button"
                               onClick={() => {
+                                if (isReadOnly) return;
                                 setActivePresetId(preset.id);
                                 setActivePresetName(preset.name);
                                 onUpdatePayslipDesign(preset.design);
@@ -1937,14 +1945,19 @@ export const PayslipDesignerPage: React.FC<PayslipDesignerPageProps> = ({
                             >
                               Apply
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => onDeletePreset?.(preset.id)}
-                              className="p-1 rounded text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 transition cursor-pointer"
-                              title="Delete Preset"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {!isReadOnly && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (isReadOnly) return;
+                                  onDeletePreset?.(preset.id);
+                                }}
+                                className="p-1 rounded text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 transition cursor-pointer"
+                                title="Delete Preset"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
                         </div>
                       );
@@ -1984,7 +1997,7 @@ export const PayslipDesignerPage: React.FC<PayslipDesignerPageProps> = ({
                   </button>
                 ))}
               </div>
-            </div>
+            </fieldset>
           )}
 
           {/* Mobile Switch to Live Preview CTA */}
@@ -2016,7 +2029,7 @@ export const PayslipDesignerPage: React.FC<PayslipDesignerPageProps> = ({
 
             <div className="flex items-center gap-1.5 flex-wrap">
               {/* Text & Font Size Quick Tool */}
-              <div className="flex items-center gap-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-1.5 py-0.5 shadow-2xs">
+              <fieldset disabled={isReadOnly} className="app-readonly-fieldset flex items-center gap-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-1.5 py-0.5 shadow-2xs">
                 <Type className="w-3 h-3 text-zinc-400 ml-0.5" />
                 <button
                   type="button"
@@ -2047,7 +2060,7 @@ export const PayslipDesignerPage: React.FC<PayslipDesignerPageProps> = ({
                     Reset
                   </button>
                 )}
-              </div>
+              </fieldset>
 
               {/* Canvas Zoom & Fit Controls */}
               <div className="flex items-center gap-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-1.5 py-0.5 shadow-2xs">
@@ -2135,11 +2148,11 @@ export const PayslipDesignerPage: React.FC<PayslipDesignerPageProps> = ({
                   monthLabel={monthLabel}
                   year={year}
                   config={payslipDesign}
-                  interactive={true}
-                  onMoveSectionUp={(id) => handleMoveSection(id, 'up')}
-                  onMoveSectionDown={(id) => handleMoveSection(id, 'down')}
-                  onToggleSection={handleToggleSection}
-                  onUpdateConfig={onUpdatePayslipDesign}
+                  interactive={!isReadOnly}
+                  onMoveSectionUp={isReadOnly ? undefined : (id) => handleMoveSection(id, 'up')}
+                  onMoveSectionDown={isReadOnly ? undefined : (id) => handleMoveSection(id, 'down')}
+                  onToggleSection={isReadOnly ? undefined : handleToggleSection}
+                  onUpdateConfig={isReadOnly ? undefined : onUpdatePayslipDesign}
                 />
               </div>
             </div>
@@ -2254,14 +2267,6 @@ export const PayslipDesignerPage: React.FC<PayslipDesignerPageProps> = ({
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowImportModal(false)}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-                title="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
 
             {/* Modal Body - 2 Columns */}

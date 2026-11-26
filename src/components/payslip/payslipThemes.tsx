@@ -168,6 +168,7 @@ interface PayslipThemeSelectorProps {
   activePresetName?: string | null;
   onSelectTheme: (config: Partial<PayslipDesignConfig>, preset?: PayslipCustomPreset) => void;
   className?: string;
+  disabled?: boolean;
 }
 
 export const PayslipThemeSelector: React.FC<PayslipThemeSelectorProps> = ({
@@ -176,6 +177,7 @@ export const PayslipThemeSelector: React.FC<PayslipThemeSelectorProps> = ({
   activePresetName,
   onSelectTheme,
   className = '',
+  disabled = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -212,9 +214,13 @@ export const PayslipThemeSelector: React.FC<PayslipThemeSelectorProps> = ({
     <div className={`relative inline-block text-left ${className}`} ref={dropdownRef}>
       <button
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-700/80 text-zinc-700 dark:text-zinc-200 transition shadow-2xs cursor-pointer"
-        title="Select Payslip Theme / Preset"
+        disabled={disabled}
+        onClick={() => {
+          if (disabled) return;
+          setIsOpen(!isOpen);
+        }}
+        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-700/80 text-zinc-700 dark:text-zinc-200 transition shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        title={disabled ? 'Theme switching disabled in read-only mode' : 'Select Payslip Theme / Preset'}
       >
         <span 
           className="w-2.5 h-2.5 rounded-full border border-black/10 shrink-0" 
@@ -227,7 +233,7 @@ export const PayslipThemeSelector: React.FC<PayslipThemeSelectorProps> = ({
         <ChevronDown className="w-3.5 h-3.5 text-zinc-400 ml-0.5" />
       </button>
 
-      {isOpen && (
+      {isOpen && !disabled && (
         <div className="absolute right-0 mt-1 w-64 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-lg shadow-xl py-1 text-xs z-50 animate-in fade-in zoom-in-95">
           
           {/* User's Custom Saved Themes */}
@@ -245,6 +251,7 @@ export const PayslipThemeSelector: React.FC<PayslipThemeSelectorProps> = ({
                       key={preset.id}
                       type="button"
                       onClick={() => {
+                        if (disabled) return;
                         onSelectTheme(preset.design, preset);
                         setIsOpen(false);
                       }}
@@ -283,6 +290,7 @@ export const PayslipThemeSelector: React.FC<PayslipThemeSelectorProps> = ({
                     key={theme.id}
                     type="button"
                     onClick={() => {
+                      if (disabled) return;
                       onSelectTheme(theme.config);
                       setIsOpen(false);
                     }}

@@ -94,11 +94,13 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
               <div className="flex items-center gap-1">
                 {item.badge !== undefined && (
                   <span
-                    className="px-1.5 py-0.2 rounded text-[11px] font-mono border border-zinc-200/60 dark:border-zinc-700/60 bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400"
+                    className={`px-1.5 py-0.2 rounded text-[11px] font-mono border border-zinc-200/60 dark:border-zinc-700/60 bg-zinc-100 dark:bg-zinc-800 ${
+                      isActive ? 'font-semibold text-zinc-900 dark:text-zinc-100' : 'text-zinc-500 dark:text-zinc-400'
+                    }`}
                     style={{
                       backgroundColor: 'var(--theme-sidebar-card-bg)',
                       borderColor: 'var(--theme-sidebar-border)',
-                      color: isActive ? 'var(--theme-sidebar-active-fg)' : 'var(--theme-sidebar-muted)',
+                      color: isActive ? 'var(--theme-sidebar-fg)' : 'var(--theme-sidebar-muted)',
                     }}
                   >
                     {item.badge}

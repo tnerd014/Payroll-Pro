@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { History, Lock, Clock, CheckCircle2, Eye, X, ArrowRight, ArrowUpRight, ArrowDownRight, Layers, Trash2, AlertTriangle } from 'lucide-react';
+import { History, Lock, Clock, CheckCircle2, Eye, ArrowRight, ArrowUpRight, ArrowDownRight, Layers, Trash2, AlertTriangle } from 'lucide-react';
 import { PayrollSnapshot } from '../../types';
 import { formatNaira, formatDateTime } from '../../engine/payePensionEngine';
 
@@ -54,12 +54,6 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Scrollable Version List */}

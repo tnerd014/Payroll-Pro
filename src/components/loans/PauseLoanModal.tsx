@@ -14,6 +14,7 @@ interface PauseLoanModalProps {
   onClose: () => void;
   onConfirmPause: (loanId: string, options: { reason: string; pausedUntilPeriodKey?: string; performedBy?: string }) => void;
   onConfirmResume: (loanId: string, options?: { reason?: string; performedBy?: string }) => void;
+  isReadOnly?: boolean;
 }
 
 export const PauseLoanModal: React.FC<PauseLoanModalProps> = ({
@@ -26,6 +27,7 @@ export const PauseLoanModal: React.FC<PauseLoanModalProps> = ({
   onClose,
   onConfirmPause,
   onConfirmResume,
+  isReadOnly = false,
 }) => {
   // Build the next 6 month options + Indefinite + Custom
   const monthOptions = useMemo(() => {
@@ -73,6 +75,7 @@ export const PauseLoanModal: React.FC<PauseLoanModalProps> = ({
   // Handle Pause submit
   const handlePauseSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     const performer = currentUser ? `${currentUser.name} (${currentUser.role})` : 'Payroll Administrator';
 
     let finalPeriodKey: string | undefined = undefined;
@@ -96,6 +99,7 @@ export const PauseLoanModal: React.FC<PauseLoanModalProps> = ({
 
   // Handle Resume submit
   const handleResumeSubmit = () => {
+    if (isReadOnly) return;
     const performer = currentUser ? `${currentUser.name} (${currentUser.role})` : 'Payroll Administrator';
     onConfirmResume(loan.id, { reason: 'Manually reactivated', performedBy: performer });
     onClose();
@@ -161,8 +165,9 @@ export const PauseLoanModal: React.FC<PauseLoanModalProps> = ({
               </button>
               <button
                 type="button"
+                disabled={isReadOnly}
                 onClick={handleResumeSubmit}
-                className="app-primary-btn flex-1 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
+                className="app-primary-btn flex-1 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <PlayCircle className="w-3.5 h-3.5" />
                 Resume
@@ -172,6 +177,7 @@ export const PauseLoanModal: React.FC<PauseLoanModalProps> = ({
         ) : (
           <form onSubmit={handlePauseSubmit} className="flex flex-col">
             <div className="p-4 space-y-3.5">
+              <fieldset disabled={isReadOnly} className="app-readonly-fieldset space-y-3.5 border-0 p-0 m-0 min-w-0">
 
               {/* Resume From Pills */}
               <div>
@@ -284,6 +290,7 @@ export const PauseLoanModal: React.FC<PauseLoanModalProps> = ({
                   ? `Deductions auto-resume in ${customMonthLabel}.`
                   : `Deductions auto-resume in ${monthOptions.find(o => o.key === resumeMode)?.label || resumeMode}.`}
               </p>
+              </fieldset>
             </div>
 
             {/* Footer */}
@@ -297,7 +304,8 @@ export const PauseLoanModal: React.FC<PauseLoanModalProps> = ({
               </button>
               <button
                 type="submit"
-                className="app-primary-btn flex-1 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-xs"
+                disabled={isReadOnly}
+                className="app-primary-btn flex-1 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <PauseCircle className="w-3.5 h-3.5" />
                 Pause

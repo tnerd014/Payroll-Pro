@@ -38,6 +38,7 @@ interface MobileEmployeeFormSheetProps {
   availableDepartments?: string[];
   employmentTypeRules?: EmploymentTypeRule[];
   currentYear?: number;
+  isReadOnly?: boolean;
 }
 
 interface BatchRow {
@@ -73,6 +74,7 @@ export const MobileEmployeeFormSheet: React.FC<MobileEmployeeFormSheetProps> = (
   availableDepartments = DEFAULT_DEPARTMENTS,
   employmentTypeRules = DEFAULT_EMPLOYMENT_TYPE_RULES,
   currentYear = 2026,
+  isReadOnly = false,
 }) => {
   const isEditing = Boolean(editingEmployee);
 
@@ -376,6 +378,7 @@ export const MobileEmployeeFormSheet: React.FC<MobileEmployeeFormSheetProps> = (
   // Save Single Staff & Close
   const handleSaveSingle = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (isReadOnly) return;
     if (!firstName.trim() && !lastName.trim()) {
       alert('Please enter at least a First Name or Last Name.');
       return;
@@ -387,6 +390,7 @@ export const MobileEmployeeFormSheet: React.FC<MobileEmployeeFormSheetProps> = (
 
   // Save Single Staff & Reset for Next (Rapid Multi-Add)
   const handleSaveAndAddAnother = () => {
+    if (isReadOnly) return;
     if (!firstName.trim() && !lastName.trim()) {
       alert('Please enter at least a First Name or Last Name.');
       return;
@@ -441,6 +445,7 @@ export const MobileEmployeeFormSheet: React.FC<MobileEmployeeFormSheetProps> = (
   }, [validBatchRows]);
 
   const handleSaveBatch = () => {
+    if (isReadOnly) return;
     if (validBatchRows.length === 0) {
       alert('Please enter at least one personnel full name.');
       return;
@@ -530,8 +535,9 @@ export const MobileEmployeeFormSheet: React.FC<MobileEmployeeFormSheetProps> = (
               {!isEditing && (
                 <button
                   type="button"
+                  disabled={isReadOnly}
                   onClick={handleSaveAndAddAnother}
-                  className="app-subtle-surface h-12 px-3.5 rounded-2xl border border-zinc-200/80 dark:border-zinc-700/80 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-semibold text-xs transition-colors shrink-0 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
+                  className="app-subtle-surface h-12 px-3.5 rounded-2xl border border-zinc-200/80 dark:border-zinc-700/80 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-semibold text-xs transition-colors shrink-0 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Save this staff member and immediately add another"
                 >
                   <Plus className="w-4 h-4 app-accent-text text-emerald-600 dark:text-emerald-400" />
@@ -541,8 +547,9 @@ export const MobileEmployeeFormSheet: React.FC<MobileEmployeeFormSheetProps> = (
 
               <button
                 type="button"
+                disabled={isReadOnly}
                 onClick={() => handleSaveSingle()}
-                className="app-primary-btn flex-1 h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg active:scale-98 transition-all cursor-pointer"
+                className="app-primary-btn flex-1 h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg active:scale-98 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Check className="w-4 h-4" />
                 <span>{isEditing ? 'Update Profile' : 'Save Staff Member'}</span>
@@ -552,8 +559,9 @@ export const MobileEmployeeFormSheet: React.FC<MobileEmployeeFormSheetProps> = (
             <div className="flex items-center gap-2.5 w-full">
               <button
                 type="button"
+                disabled={isReadOnly}
                 onClick={handleAddBatchRow}
-                className="app-subtle-surface h-12 px-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-700/80 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-semibold text-xs transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer"
+                className="app-subtle-surface h-12 px-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-700/80 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-semibold text-xs transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Plus className="w-4 h-4 app-accent-text text-emerald-600 dark:text-emerald-400" />
                 <span>Add Row</span>
@@ -562,8 +570,8 @@ export const MobileEmployeeFormSheet: React.FC<MobileEmployeeFormSheetProps> = (
               <button
                 type="button"
                 onClick={handleSaveBatch}
-                disabled={validBatchRows.length === 0}
-                className="app-primary-btn flex-1 h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg active:scale-98 transition-all cursor-pointer"
+                disabled={isReadOnly || validBatchRows.length === 0}
+                className="app-primary-btn flex-1 h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg active:scale-98 transition-all cursor-pointer"
               >
                 <Check className="w-4 h-4" />
                 <span>
@@ -635,6 +643,7 @@ export const MobileEmployeeFormSheet: React.FC<MobileEmployeeFormSheetProps> = (
         ══════════════════════════════════════════════════════ */}
         {activeMode === 'single' ? (
           <form onSubmit={handleSaveSingle} className="space-y-3.5">
+            <fieldset disabled={isReadOnly} className="app-readonly-fieldset space-y-3.5 border-0 p-0 m-0 min-w-0">
             
             {/* ── CARD 1: Identity & Role ── */}
             <div className="app-surface-card bg-white dark:bg-[#151518] border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-4 space-y-3 shadow-xs">
@@ -1433,12 +1442,13 @@ export const MobileEmployeeFormSheet: React.FC<MobileEmployeeFormSheetProps> = (
               )}
             </div>
 
+            </fieldset>
           </form>
         ) : (
           /* ══════════════════════════════════════════════════════
               MODE 2: MULTI-ADD BATCH CARDS (MOBILE CARD LIST)
           ══════════════════════════════════════════════════════ */
-          <div className="space-y-3">
+          <fieldset disabled={isReadOnly} className="app-readonly-fieldset space-y-3 border-0 p-0 m-0 min-w-0">
             {/* Batch Helper Bar */}
             <div className="app-subtle-surface flex items-center justify-between gap-2 border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-3 text-xs text-zinc-900 dark:text-zinc-100">
               <div>
@@ -1537,7 +1547,7 @@ export const MobileEmployeeFormSheet: React.FC<MobileEmployeeFormSheetProps> = (
               <Plus className="w-4 h-4" />
               <span>Add Another Personnel Row</span>
             </button>
-          </div>
+          </fieldset>
         )}
 
       </div>
@@ -1555,13 +1565,6 @@ export const MobileEmployeeFormSheet: React.FC<MobileEmployeeFormSheetProps> = (
                   One per line: "Full Name, Salary, Department"
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowPasteModal(false)}
-                className="app-subtle-surface w-7 h-7 rounded-full border border-zinc-200/70 dark:border-zinc-700/70 bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
             </div>
 
             <textarea

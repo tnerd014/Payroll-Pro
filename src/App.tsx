@@ -443,6 +443,7 @@ export const App: React.FC = () => {
   };
 
   const handleTriggerAddEmployee = () => {
+    if (isCloudOffline) return;
     handleRequestNavigate('employees');
     setAddEmployeeTrigger(prev => prev + 1);
   };
@@ -738,6 +739,7 @@ export const App: React.FC = () => {
           isMobileView={isMobileViewport || isSimulatorMode}
           isSimulatorMode={isSimulatorMode}
           onToggleSimulator={(!isElectron && !isNativeApp) ? toggleSimulatorMode : undefined}
+          isReadOnly={isCloudOffline}
         />
         {lockScreenOverlay}
       </>
@@ -757,21 +759,7 @@ export const App: React.FC = () => {
   if (isMobileViewport || isSimulatorMode) {
     return (
       <div className={`app-shell-bg fixed inset-0 w-full h-full overflow-hidden flex flex-col bg-[#fbfbfb] dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 font-sans ${isDarkTheme ? 'dark' : ''}`}>
-        {/* Mobile Offline Read-Only Banner */}
-        {isCloudOffline && (
-          <div className="no-print bg-amber-500 text-white dark:bg-amber-600 px-3 py-1.5 text-[11px] font-semibold flex items-center justify-between shadow-xs shrink-0 z-30">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <WifiOff className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">
-                Offline Mode (Read-Only) &bull; Cloud connection offline.
-              </span>
-            </div>
-            <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-amber-600/60 shrink-0">
-              Read-Only
-            </span>
-          </div>
-        )}
-
+        {/* Mobile offline state is shown inside MobileTopAppBar (subtitle + status sheet) */}
 
         <MobileAppShell
           activeView={state.activeView}
@@ -953,6 +941,7 @@ export const App: React.FC = () => {
           onLockOrSwitchCompany={handleExplicitLockOrSwitch}
           currentUser={effectiveMember}
           onSignOut={handleSignOut}
+          isReadOnly={isCloudOffline}
         />
       </ErrorBoundary>
 
@@ -1012,6 +1001,7 @@ export const App: React.FC = () => {
                 onSelectTheme={setAppTheme}
                 isDarkTheme={isDarkTheme}
                 onToggleTheme={toggleTheme}
+                isReadOnly={isCloudOffline}
               />
             ) : state.activeView === 'analytics' ? (
               <AnalyticsView
@@ -1141,6 +1131,7 @@ export const App: React.FC = () => {
                 contributions={employeeContributions}
                 payouts={contributionPayouts}
                 schemes={contributionSchemes}
+                loans={state.loans || []}
                 company={state.company}
                 monthLabel={monthLabel}
                 selectedMonth={state.selectedMonth}

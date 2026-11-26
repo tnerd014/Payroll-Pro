@@ -271,7 +271,10 @@ export const MobileStaffDirectoryView: React.FC<MobileStaffDirectoryViewProps> =
             setSelectedStaff(null);
             handleEdit(emp);
           }}
-          onDelete={onDeleteEmployee}
+          onDelete={(id) => {
+            if (isWriteDisabled) return;
+            onDeleteEmployee(id);
+          }}
           isReadOnly={isWriteDisabled}
         />
       )}
@@ -291,6 +294,7 @@ export const MobileStaffDirectoryView: React.FC<MobileStaffDirectoryViewProps> =
             setIsFormModalOpen(false);
             setEditingEmp(null);
           }}
+          isReadOnly={isWriteDisabled}
         />
       )}
 

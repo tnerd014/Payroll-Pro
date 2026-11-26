@@ -53,11 +53,13 @@ export const MobileStaffDetailSheet: React.FC<MobileStaffDetailSheetProps> = ({
   };
 
   const handleStartEdit = () => {
+    if (isReadOnly) return;
     onClose();
     onEdit(employee);
   };
 
   const handleDelete = () => {
+    if (isReadOnly) return;
     if (onDelete) {
       onDelete(employee.id);
       setShowDeleteConfirm(false);
@@ -75,7 +77,6 @@ export const MobileStaffDetailSheet: React.FC<MobileStaffDetailSheetProps> = ({
           {/* Backdrop */}
           <div
             className="absolute inset-0 bg-black/50 backdrop-blur-[2px]"
-            onClick={() => setShowDeleteConfirm(false)}
           />
           {/* Modal Card */}
           <div className="app-surface-card relative w-full max-w-xs bg-white dark:bg-[#18181b] text-zinc-900 dark:text-zinc-100 rounded-2xl shadow-2xl border border-rose-200 dark:border-rose-800/60 p-5 space-y-3 animate-in zoom-in-95 slide-in-from-bottom-2 duration-200">
@@ -104,8 +105,9 @@ export const MobileStaffDetailSheet: React.FC<MobileStaffDetailSheetProps> = ({
               </button>
               <button
                 type="button"
+                disabled={isReadOnly}
                 onClick={handleDelete}
-                className="flex-1 py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors cursor-pointer active:scale-95 shadow-sm"
+                className="flex-1 py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold transition-colors cursor-pointer active:scale-95 shadow-sm"
               >
                 Yes, Delete
               </button>

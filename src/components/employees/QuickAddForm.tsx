@@ -29,6 +29,7 @@ interface QuickAddFormProps {
   onSaveMultiple: (employees: Omit<Employee, 'id'>[]) => void;
   onCancel: () => void;
   onSwitchToStandard?: () => void;
+  isReadOnly?: boolean;
 }
 
 export function parseFullName(fullName: string): { firstName: string; lastName: string } {
@@ -87,6 +88,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
   onSaveMultiple,
   onCancel,
   onSwitchToStandard,
+  isReadOnly = false,
 }) => {
   const activeRules = employmentTypeRules && employmentTypeRules.length > 0 
     ? employmentTypeRules 
@@ -299,6 +301,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (isReadOnly) return;
 
     if (validRows.length === 0) {
       setStatusMessage('Please enter at least one employee name');
@@ -347,6 +350,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
+      <fieldset disabled={isReadOnly} className="app-readonly-fieldset flex flex-col flex-1 min-h-0 border-0 p-0 m-0">
       {/* Top Controls Toolbar */}
       <div className="app-subtle-surface px-5 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/40 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
         <div className="flex items-center gap-3 flex-wrap">
@@ -571,6 +575,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
           </span>
         </div>
       </div>
+      </fieldset>
 
       {/* Footer Summary & Action Bar */}
       <div className="app-subtle-surface flex flex-col sm:flex-row items-center justify-between gap-3 px-5 py-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/50 shrink-0">
@@ -607,7 +612,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
           <button
             type="button"
             onClick={() => handleSubmit()}
-            disabled={validRows.length === 0}
+            disabled={isReadOnly || validRows.length === 0}
             className="app-primary-btn flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors shadow-sm disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
             <Check className="w-3.5 h-3.5" />

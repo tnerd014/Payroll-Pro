@@ -116,6 +116,7 @@ interface EmailPayslipsModalProps {
   snapshots?: PayrollSnapshot[];
   payrollVariables?: PayrollVariables;
   payeTaxVariables?: PayeTaxVariables;
+  isReadOnly?: boolean;
 }
 
 export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
@@ -141,6 +142,7 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
   snapshots = [],
   payrollVariables,
   payeTaxVariables,
+  isReadOnly = false,
 }) => {
   const effectiveYear = initialContext?.year || year;
   const selectedMonthKeys = useMemo(() => {
@@ -473,6 +475,7 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
   };
 
   const handleSaveInlineEmail = (empId: string) => {
+    if (isReadOnly) return;
     const cleanEmail = tempEmailVal.trim();
     setRecipients(prev => prev.map(r => {
       if (r.employeeId === empId) {
@@ -499,6 +502,7 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
 
   // Send Test Email to Admin
   const handleSendTest = async () => {
+    if (isReadOnly) return;
     if (!testEmailAddress || !testEmailAddress.includes('@')) {
       setTestFeedback({ type: 'error', message: 'Enter a valid test email address.' });
       return;
@@ -549,6 +553,7 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
 
   // Single Employee Resend
   const handleResendSingle = async (rec: EmailRecipientState) => {
+    if (isReadOnly) return;
     if (!canDispatch) {
       alert(`Cannot send payslip: ${effectivePeriodLabel} payroll has not been finalized and locked yet. Please finalize and lock the payroll cycle before emailing payslips.`);
       return;
@@ -649,6 +654,7 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
 
   // Bulk Dispatch Loop with version control and resend handling
   const handleStartDispatch = async () => {
+    if (isReadOnly) return;
     if (!canDispatch) {
       alert(`Cannot dispatch payslips: ${effectivePeriodLabel} payroll has not been finalized and locked yet. Please finalize and lock the payroll cycle before emailing payslips.`);
       return;
@@ -874,16 +880,6 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
                 <span className="hidden sm:inline">Settings</span>
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isSending}
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer shrink-0 ml-1 disabled:opacity-40"
-              title="Close (Esc)"
-            >
-              <X className="w-4 h-4" />
-            </button>
           </div>
         </div>
 
@@ -1316,7 +1312,7 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
                           </td>
 
                           <td className="py-2.5 px-3">
-                            {isEditing ? (
+                            {isEditing && !isReadOnly ? (
                               <div className="flex items-center gap-1.5">
                                 <input
                                   type="email"
@@ -1324,16 +1320,18 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
                                   onChange={e => setTempEmailVal(e.target.value)}
                                   placeholder="employee@company.com"
                                   autoFocus
+                                  disabled={isReadOnly}
                                   onKeyDown={e => {
                                     if (e.key === 'Enter') handleSaveInlineEmail(r.employeeId);
                                     if (e.key === 'Escape') setEditingEmpId(null);
                                   }}
-                                  className="px-2 py-0.5 text-xs bg-zinc-50 dark:bg-zinc-900 border border-blue-500 rounded focus:outline-none w-48"
+                                  className="px-2 py-0.5 text-xs bg-zinc-50 dark:bg-zinc-900 border border-blue-500 rounded focus:outline-none w-48 disabled:opacity-50"
                                 />
                                 <button
                                   type="button"
+                                  disabled={isReadOnly}
                                   onClick={() => handleSaveInlineEmail(r.employeeId)}
-                                  className="p-1 rounded bg-blue-600 text-white hover:bg-blue-700"
+                                  className="p-1 rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40"
                                   title="Save Email"
                                 >
                                   <Check className="w-3 h-3" />
@@ -1358,17 +1356,19 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
                                     No Email Set
                                   </span>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingEmpId(r.employeeId);
-                                    setTempEmailVal(r.email);
-                                  }}
-                                  className="opacity-0 group-hover:opacity-100 p-0.5 text-zinc-400 hover:text-blue-600 transition"
-                                  title="Edit / Add Email"
-                                >
-                                  <Edit2 className="w-3 h-3" />
-                                </button>
+                                {!isReadOnly && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingEmpId(r.employeeId);
+                                      setTempEmailVal(r.email);
+                                    }}
+                                    className="opacity-0 group-hover:opacity-100 p-0.5 text-zinc-400 hover:text-blue-600 transition"
+                                    title="Edit / Add Email"
+                                  >
+                                    <Edit2 className="w-3 h-3" />
+                                  </button>
+                                )}
                               </div>
                             )}
                           </td>
@@ -1468,7 +1468,9 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
                                   {/* WhatsApp Payslip Direct Dispatch */}
                                   <button
                                     type="button"
+                                    disabled={isReadOnly}
                                     onClick={() => {
+                                      if (isReadOnly) return;
                                       setActiveActionMenuId(null);
                                       setMenuCoords(null);
                                       openWhatsAppPayslipChat({
@@ -1481,7 +1483,7 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
                                         config: payslipDesign,
                                       }, true);
                                     }}
-                                    className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 transition cursor-pointer"
+                                    className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
                                     title="Open WhatsApp with pre-filled payslip details and download voucher"
                                   >
                                     <MessageCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -1497,7 +1499,7 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
                                   {r.email && (
                                     <button
                                       type="button"
-                                      disabled={!isLocked || isSending || resendingEmpId === r.employeeId}
+                                      disabled={isReadOnly || !isLocked || isSending || resendingEmpId === r.employeeId}
                                       onClick={() => {
                                         setActiveActionMenuId(null);
                                         setMenuCoords(null);
@@ -1530,13 +1532,15 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
                                   {/* Edit Email */}
                                   <button
                                     type="button"
+                                    disabled={isReadOnly}
                                     onClick={() => {
+                                      if (isReadOnly) return;
                                       setActiveActionMenuId(null);
                                       setMenuCoords(null);
                                       setEditingEmpId(r.employeeId);
                                       setTempEmailVal(r.email);
                                     }}
-                                    className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 transition cursor-pointer"
+                                    className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
                                   >
                                     <Edit2 className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
                                     <span>{r.email ? 'Edit Email' : 'Add Email'}</span>
@@ -1613,7 +1617,7 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
                         <div className="mt-2.5 pt-2 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between gap-2">
                           {/* Email Display / Inline Edit */}
                           <div className="flex-1 min-w-0">
-                            {isEditing ? (
+                            {isEditing && !isReadOnly ? (
                               <div className="flex items-center gap-1">
                                 <input
                                   type="email"
@@ -1621,16 +1625,18 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
                                   onChange={e => setTempEmailVal(e.target.value)}
                                   placeholder="email@company.com"
                                   autoFocus
+                                  disabled={isReadOnly}
                                   onKeyDown={e => {
                                     if (e.key === 'Enter') handleSaveInlineEmail(r.employeeId);
                                     if (e.key === 'Escape') setEditingEmpId(null);
                                   }}
-                                  className="px-2 py-1 text-xs bg-zinc-50 dark:bg-zinc-900 border border-blue-500 rounded focus:outline-none w-full"
+                                  className="px-2 py-1 text-xs bg-zinc-50 dark:bg-zinc-900 border border-blue-500 rounded focus:outline-none w-full disabled:opacity-50"
                                 />
                                 <button
                                   type="button"
+                                  disabled={isReadOnly}
                                   onClick={() => handleSaveInlineEmail(r.employeeId)}
-                                  className="p-1 rounded bg-blue-600 text-white shrink-0"
+                                  className="p-1 rounded bg-blue-600 text-white shrink-0 disabled:opacity-40"
                                 >
                                   <Check className="w-3.5 h-3.5" />
                                 </button>
@@ -1653,17 +1659,19 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
                                     No Email
                                   </span>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingEmpId(r.employeeId);
-                                    setTempEmailVal(r.email);
-                                  }}
-                                  className="p-1 text-zinc-400 hover:text-blue-600 transition shrink-0"
-                                  title="Edit Email"
-                                >
-                                  <Edit2 className="w-3 h-3" />
-                                </button>
+                                {!isReadOnly && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingEmpId(r.employeeId);
+                                      setTempEmailVal(r.email);
+                                    }}
+                                    className="p-1 text-zinc-400 hover:text-blue-600 transition shrink-0"
+                                    title="Edit Email"
+                                  >
+                                    <Edit2 className="w-3 h-3" />
+                                  </button>
+                                )}
                               </div>
                             )}
                           </div>
@@ -1749,7 +1757,9 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
                                   {/* WhatsApp Payslip Direct Dispatch (Mobile Card) */}
                                   <button
                                     type="button"
+                                    disabled={isReadOnly}
                                     onClick={() => {
+                                      if (isReadOnly) return;
                                       setActiveActionMenuId(null);
                                       setMenuCoords(null);
                                       openWhatsAppPayslipChat({
@@ -1762,7 +1772,7 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
                                         config: payslipDesign,
                                       }, true);
                                     }}
-                                    className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 transition cursor-pointer"
+                                    className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
                                     title="Open WhatsApp with pre-filled payslip details and download voucher"
                                   >
                                     <MessageCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -1777,7 +1787,7 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
                                   {r.email && (
                                     <button
                                       type="button"
-                                      disabled={!isLocked || isSending || resendingEmpId === r.employeeId}
+                                      disabled={isReadOnly || !isLocked || isSending || resendingEmpId === r.employeeId}
                                       onClick={() => {
                                         setActiveActionMenuId(null);
                                         setMenuCoords(null);
@@ -1808,13 +1818,15 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
 
                                   <button
                                     type="button"
+                                    disabled={isReadOnly}
                                     onClick={() => {
+                                      if (isReadOnly) return;
                                       setActiveActionMenuId(null);
                                       setMenuCoords(null);
                                       setEditingEmpId(r.employeeId);
                                       setTempEmailVal(r.email);
                                     }}
-                                    className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 transition cursor-pointer"
+                                    className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
                                   >
                                     <Edit2 className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
                                     <span>{r.email ? 'Edit Email' : 'Add Email'}</span>
@@ -1857,7 +1869,7 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
             <button
               type="button"
               onClick={handleStartDispatch}
-              disabled={isSending || selectedCount === 0 || !isConfigured || !canDispatch}
+              disabled={isReadOnly || isSending || selectedCount === 0 || !isConfigured || !canDispatch}
               className={`flex items-center gap-1.5 px-3.5 sm:px-4 py-1.5 rounded-md text-xs font-semibold shadow-xs transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
                 !canDispatch
                   ? 'app-surface-card bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-700'
@@ -1912,13 +1924,6 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setHistoryTarget(null)}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
 
             {/* History Overview / Revision Notice */}
@@ -2025,8 +2030,8 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
                   setHistoryTarget(null);
                   await handleResendSingle(target);
                 }}
-                disabled={!isLocked || isSending || resendingEmpId === historyTarget.employeeId || !historyTarget.email}
-                className="app-primary-btn flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition disabled:opacity-40 cursor-pointer"
+                disabled={isReadOnly || !isLocked || isSending || resendingEmpId === historyTarget.employeeId || !historyTarget.email}
+                className="app-primary-btn flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 <RotateCcw className={`w-3.5 h-3.5 ${resendingEmpId === historyTarget.employeeId ? 'animate-spin' : ''}`} />
                 <span>Resend Revision (v{(historyTarget.version || 1) + 1})</span>
@@ -2055,13 +2060,6 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
                   </h3>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowTemplateModal(false)}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
 
             {/* Template Body */}
@@ -2133,14 +2131,15 @@ export const EmailPayslipsModal: React.FC<EmailPayslipsModalProps> = ({
                     type="email"
                     value={testEmailAddress}
                     onChange={e => setTestEmailAddress(e.target.value)}
+                    disabled={isReadOnly}
                     placeholder="admin@company.com"
-                    className="app-subtle-surface flex-1 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100"
+                    className="app-subtle-surface flex-1 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 disabled:opacity-50"
                   />
                   <button
                     type="button"
                     onClick={handleSendTest}
-                    disabled={testSending || !isConfigured}
-                    className="app-primary-btn px-3 py-1.5 rounded bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:text-zinc-900 font-medium text-xs transition disabled:opacity-40 whitespace-nowrap flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    disabled={isReadOnly || testSending || !isConfigured}
+                    className="app-primary-btn px-3 py-1.5 rounded bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:text-zinc-900 font-medium text-xs transition disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
                     {testSending ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Send className="w-3 h-3" />}
                     <span>{testSending ? 'Sending...' : 'Send Test'}</span>

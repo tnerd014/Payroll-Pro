@@ -69,6 +69,7 @@ interface UserProfilePageProps {
   onSelectTheme?: (themeId: AppThemeId) => void;
   isDarkTheme?: boolean;
   onToggleTheme?: () => void;
+  isReadOnly?: boolean;
 }
 
 const AVATAR_COLORS = [
@@ -268,6 +269,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
   onSelectTheme,
   isDarkTheme = false,
   onToggleTheme,
+  isReadOnly = false,
 }) => {
   const [activeSection, setActiveSection] = useState<Section>('profile');
   const [themeCategoryFilter, setThemeCategoryFilter] = useState<'all' | AppThemeCategory>('all');
@@ -403,6 +405,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
   // ── Handlers ────────────────────────────────────────────────────────────
   const saveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     if (!name.trim()) { showToast('error', 'Full name cannot be empty.'); return; }
     setIsSaving(true);
     const updated: TeamMember = { ...currentUser, name: name.trim(), phone: phone.trim(), avatarColor, updatedAt: new Date().toISOString() };
@@ -416,6 +419,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
 
   const savePassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     setPasswordError(null);
     if (currentUser.password && !verifyCredential(currentPw, currentUser.password)) { setPasswordError('Current password does not match.'); return; }
     if (newPw.length < 6) { setPasswordError('Password must be at least 6 characters.'); return; }
@@ -434,6 +438,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
 
   const savePin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     if (!/^\d{4}$/.test(pin)) { showToast('error', 'PIN must be exactly 4 digits.'); return; }
     setIsSaving(true);
     const updated: TeamMember = { ...currentUser, pin, updatedAt: new Date().toISOString() };
@@ -448,6 +453,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
 
   const saveSecurityQuestions = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     const q = securityQuestion === 'Write your own custom question...' ? customQuestion.trim() : securityQuestion;
     if (!q || !securityAnswer.trim()) { showToast('error', 'Fill in the question and answer.'); return; }
     setIsSaving(true);
@@ -461,6 +467,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
   };
 
   const toggleBiometric = async () => {
+    if (isReadOnly) return;
     setBiometricTestResult(null);
     if (isBiometricEnrolled) {
       removeBiometric(currentUser.id);
@@ -510,6 +517,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
 
   const activate2Fa = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     setMfaError(null);
     if (!mfaVerifyCode.trim()) { setMfaError('Enter the 6-digit code from your authenticator.'); return; }
     const valid = await verifyMfaToken(mfaVerifyCode, mfaSecret, backupCodes);
@@ -527,6 +535,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
   };
 
   const disable2Fa = async () => {
+    if (isReadOnly) return;
     if (!confirm('Disable Two-Factor Authentication? Your account security will be reduced.')) return;
     setIsSaving(true);
     const updated: TeamMember = { ...currentUser, twoFactorEnabled: false, updatedAt: new Date().toISOString() };
@@ -732,8 +741,10 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={() => setModal('edit-profile')}
-                      className="app-subtle-surface shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:opacity-90 text-zinc-600 dark:text-zinc-300 text-xs font-semibold transition cursor-pointer"
+                      disabled={isReadOnly}
+                      title={isReadOnly ? 'Editing profile is disabled while offline' : undefined}
+                      onClick={() => { if (!isReadOnly) setModal('edit-profile'); }}
+                      className="app-subtle-surface shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:opacity-90 text-zinc-600 dark:text-zinc-300 text-xs font-semibold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                       Edit
@@ -748,15 +759,17 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
                         <button
                           key={c.name}
                           type="button"
-                          title={c.name}
+                          disabled={isReadOnly}
+                          title={isReadOnly ? 'Editing avatar is disabled while offline' : c.name}
                           onClick={async () => {
+                            if (isReadOnly) return;
                             setAvatarColor(c.bg);
                             const u: TeamMember = { ...currentUser, avatarColor: c.bg, updatedAt: new Date().toISOString() };
                             setActiveTeamMember(u);
                             if (onUpdateCurrentUser) onUpdateCurrentUser(u);
                             await saveTeamMemberToCloud(u);
                           }}
-                          className={`w-5 h-5 rounded-full ${c.bg} transition-all cursor-pointer ${
+                          className={`w-5 h-5 rounded-full ${c.bg} transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                             avatarColor === c.bg
                               ? 'ring-2 ring-offset-2 ring-zinc-800 dark:ring-zinc-100 scale-110'
                               : 'opacity-60 hover:opacity-100'
@@ -1033,31 +1046,31 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
               <div>
                 <h1 className="text-base font-bold text-zinc-900 dark:text-zinc-100">Password & PIN</h1>
               </div>
-              <div className="app-surface-card bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-2xl divide-y divide-zinc-100 dark:divide-zinc-800 overflow-hidden">
+              <div className={`app-surface-card bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-2xl divide-y divide-zinc-100 dark:divide-zinc-800 overflow-hidden ${isReadOnly ? 'opacity-60' : ''}`}>
                 <SettingRow
                   icon={<KeyRound className="w-3.5 h-3.5 text-indigo-500" />}
                   label="Login Password"
-                  description={currentUser.passwordHint ? `Hint: "${currentUser.passwordHint}"` : 'Change your account password'}
-                  onClick={() => { setPasswordError(null); setPasswordSuccess(false); setModal('change-password'); }}
-                  chevron
+                  description={isReadOnly ? 'Disabled while offline' : (currentUser.passwordHint ? `Hint: "${currentUser.passwordHint}"` : 'Change your account password')}
+                  onClick={isReadOnly ? undefined : () => { setPasswordError(null); setPasswordSuccess(false); setModal('change-password'); }}
+                  chevron={!isReadOnly}
                 />
                 <SettingRow
                   icon={<Lock className="w-3.5 h-3.5 text-amber-500" />}
                   label="4-Digit Quick PIN"
-                  description="For rapid screen unlock and approvals"
+                  description={isReadOnly ? 'Disabled while offline' : 'For rapid screen unlock and approvals'}
                   value={<StatusPill active={Boolean(currentUser.pin)} activeLabel="Set" inactiveLabel="Not set" />}
-                  onClick={() => { setPinSuccess(false); setModal('change-pin'); }}
-                  chevron
+                  onClick={isReadOnly ? undefined : () => { setPinSuccess(false); setModal('change-pin'); }}
+                  chevron={!isReadOnly}
                 />
                 <SettingRow
                   icon={<HelpCircle className="w-3.5 h-3.5 text-emerald-500" />}
                   label="Security Question"
-                  description={currentUser.securityQuestion
+                  description={isReadOnly ? 'Disabled while offline' : (currentUser.securityQuestion
                     ? `"${currentUser.securityQuestion.slice(0, 50)}${currentUser.securityQuestion.length > 50 ? '…' : ''}"`
-                    : 'Set a recovery question'}
+                    : 'Set a recovery question')}
                   value={<StatusPill active={Boolean(currentUser.securityAnswer)} activeLabel="Set" inactiveLabel="Not set" />}
-                  onClick={() => setModal('security-questions')}
-                  chevron
+                  onClick={isReadOnly ? undefined : () => setModal('security-questions')}
+                  chevron={!isReadOnly}
                 />
               </div>
             </div>
@@ -1097,7 +1110,8 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
                 <button
                   type="button"
                   onClick={toggleBiometric}
-                  disabled={!biometricCapability?.platformAuthenticatorAvailable || isTestingBiometric}
+                  disabled={isReadOnly || !biometricCapability?.platformAuthenticatorAvailable || isTestingBiometric}
+                  title={isReadOnly ? 'Changing biometrics is disabled while offline' : undefined}
                   className="app-primary-btn flex items-center gap-2 px-4 py-2 rounded-xl bg-violet-600 hover:opacity-90 text-white text-xs font-semibold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <Fingerprint className="w-3.5 h-3.5" />
@@ -1154,16 +1168,20 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
                   {is2FaEnabled ? (
                     <button
                       type="button"
+                      disabled={isReadOnly}
+                      title={isReadOnly ? 'Changing 2FA is disabled while offline' : undefined}
                       onClick={disable2Fa}
-                      className="shrink-0 px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-semibold transition cursor-pointer"
+                      className="shrink-0 px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-semibold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       Disable
                     </button>
                   ) : (
                     <button
                       type="button"
-                      onClick={() => { setMfaError(null); setMfaVerifyCode(''); setModal('setup-2fa'); }}
-                      className="app-primary-btn shrink-0 px-3 py-1.5 rounded-xl bg-teal-600 hover:opacity-90 text-white text-xs font-semibold transition cursor-pointer"
+                      disabled={isReadOnly}
+                      title={isReadOnly ? 'Changing 2FA is disabled while offline' : undefined}
+                      onClick={() => { if (!isReadOnly) { setMfaError(null); setMfaVerifyCode(''); setModal('setup-2fa'); } }}
+                      className="app-primary-btn shrink-0 px-3 py-1.5 rounded-xl bg-teal-600 hover:opacity-90 text-white text-xs font-semibold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       Set Up 2FA
                     </button>

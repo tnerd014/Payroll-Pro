@@ -41,6 +41,7 @@ interface PayslipModalProps {
   onDeletePreset?: (id: string) => void;
   onEmailPayslips?: (context?: EmailPayslipContext) => void;
   onWhatsAppPayslips?: (context?: WhatsAppPayslipContext) => void;
+  isReadOnly?: boolean;
 }
 
 export const PayslipModal: React.FC<PayslipModalProps> = ({
@@ -63,6 +64,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
   onDeletePreset,
   onEmailPayslips,
   onWhatsAppPayslips,
+  isReadOnly = false,
 }) => {
   const [isDesignerOpen, setIsDesignerOpen] = useState(false);
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
@@ -80,6 +82,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
   }, [whatsappToast]);
 
   const handleSendWhatsApp = async () => {
+    if (isReadOnly) return;
     setIsActionMenuOpen(false);
     const emp = employees?.find(e => e.id === item.employeeId);
     const phone = emp?.phone;
@@ -173,6 +176,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
           savedPresets={savedPresets}
           onSavePreset={onSavePreset}
           onDeletePreset={onDeletePreset}
+          isReadOnly={isReadOnly}
         />
       </div>,
       document.body
@@ -212,6 +216,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
             currentConfig={config}
             savedPresets={savedPresets}
             onSelectTheme={onUpdatePayslipDesign || (() => {})}
+            disabled={isReadOnly}
           />
 
           <button
@@ -249,7 +254,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
                   <span className="font-medium">Print</span>
                 </button>
 
-                {onEmailPayslips && (
+                {!isReadOnly && onEmailPayslips && (
                   <button
                     type="button"
                     onClick={() => {
@@ -267,7 +272,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
                   </button>
                 )}
 
-                {onWhatsAppPayslips ? (
+                {!isReadOnly && (onWhatsAppPayslips ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -295,19 +300,10 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
                       {isSendingWhatsApp ? 'Sending…' : 'WhatsApp'}
                     </span>
                   </button>
-                )}
+                ))}
               </div>
             )}
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer shrink-0 ml-1"
-            title="Close (Esc)"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
       </div>
 

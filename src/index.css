@@ -15,13 +15,33 @@
   html.dark {
     color-scheme: dark;
   }
+  /* Guarantee readable contrast in native <select> dropdown menus across Windows/Electron/Android */
+  select option,
+  select optgroup {
+    background-color: #ffffff;
+    color: #09090b;
+  }
+  html.dark select option,
+  html.dark select optgroup {
+    background-color: var(--theme-card-bg, #18181b);
+    color: #fafafa;
+  }
+  html.dark [data-force-light="true"] select option,
+  html.dark [data-force-light="true"] select optgroup {
+    background-color: #ffffff;
+    color: #09090b;
+  }
 }
 
 /* ── Mobile Touch Scrolling Support ── */
-.overflow-y-auto,
-.overflow-auto {
+.overflow-y-auto {
   -webkit-overflow-scrolling: touch !important;
   touch-action: pan-y !important;
+}
+
+.overflow-auto {
+  -webkit-overflow-scrolling: touch !important;
+  touch-action: pan-x pan-y !important;
 }
 
 .overflow-x-auto {
@@ -1895,4 +1915,29 @@ html[data-app-theme="espresso-celadon"] {
 }
 html.dark[data-app-theme="espresso-celadon"] {
   --theme-positive: #9bc8a9; --theme-positive-bg: rgba(155, 200, 169, 0.13); --theme-positive-border: rgba(155, 200, 169, 0.30); --theme-money: #9bc8a9;
+}
+
+/* ── Offline / Read-Only Fieldset Safeguard ── */
+fieldset.app-readonly-fieldset:disabled input,
+fieldset.app-readonly-fieldset:disabled textarea,
+fieldset.app-readonly-fieldset:disabled select {
+  opacity: 0.55;
+  cursor: not-allowed !important;
+  background-color: rgba(161, 161, 170, 0.16) !important;
+  color: rgb(113, 113, 122) !important;
+  pointer-events: none;
+}
+html.dark fieldset.app-readonly-fieldset:disabled input,
+html.dark fieldset.app-readonly-fieldset:disabled textarea,
+html.dark fieldset.app-readonly-fieldset:disabled select {
+  background-color: rgba(39, 39, 42, 0.6) !important;
+  color: rgb(161, 161, 170) !important;
+}
+fieldset.app-readonly-fieldset:disabled label {
+  cursor: not-allowed !important;
+}
+fieldset.app-readonly-fieldset:disabled button {
+  opacity: 0.45;
+  cursor: not-allowed !important;
+  pointer-events: none;
 }

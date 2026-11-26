@@ -518,7 +518,10 @@ export const MobileLoansDirectoryView: React.FC<MobileLoansDirectoryViewProps> =
               employeeName={empMap.get(loan.employeeId) || 'Unknown Staff'}
               onViewDetails={(l) => setSelectedLoanForDetails(l)}
               onEdit={(l) => handleStartEdit(l)}
-              onPauseResume={(id) => onPauseResumeLoan(id)}
+              onPauseResume={(id) => {
+                if (isWriteDisabled) return;
+                onPauseResumeLoan(id);
+              }}
               onViewLedger={(l) => setSelectedLoanForLedger(l)}
               onDelete={(l) => setDeleteConfirmLoan(l)}
               isReadOnly={isWriteDisabled}
@@ -804,7 +807,8 @@ export const MobileLoansDirectoryView: React.FC<MobileLoansDirectoryViewProps> =
               <button
                 type="submit"
                 form="mobile-edit-loan-form"
-                className="app-primary-btn flex-1 py-3 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-bold text-xs shadow-md transition-all cursor-pointer"
+                disabled={isWriteDisabled}
+                className="app-primary-btn flex-1 py-3 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-bold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Save Changes
               </button>
@@ -1042,8 +1046,9 @@ export const MobileLoansDirectoryView: React.FC<MobileLoansDirectoryViewProps> =
             </button>
             <button
               type="button"
+              disabled={isWriteDisabled}
               onClick={handleConfirmPayment}
-              className="app-primary-btn flex-1 py-3 rounded-xl bg-emerald-600 text-white font-bold text-xs shadow-md transition-all cursor-pointer"
+              className="app-primary-btn flex-1 py-3 rounded-xl bg-emerald-600 text-white font-bold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Confirm Repayment
             </button>
@@ -1096,8 +1101,9 @@ export const MobileLoansDirectoryView: React.FC<MobileLoansDirectoryViewProps> =
             </button>
             <button
               type="button"
+              disabled={isWriteDisabled}
               onClick={handleCreateLoan}
-              className="app-primary-btn flex-1 py-3 rounded-xl bg-emerald-600 text-white font-bold text-xs shadow-md transition-all cursor-pointer"
+              className="app-primary-btn flex-1 py-3 rounded-xl bg-emerald-600 text-white font-bold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Create Loan Record
             </button>
@@ -1180,7 +1186,6 @@ export const MobileLoansDirectoryView: React.FC<MobileLoansDirectoryViewProps> =
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-5 animate-in fade-in duration-150">
           <div
             className="absolute inset-0 bg-black/60 backdrop-blur-[2px]"
-            onClick={() => setDeleteConfirmLoan(null)}
           />
           <div className="app-surface-card relative w-full max-w-sm rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150 text-left">
             <div className="flex items-center gap-3">
@@ -1211,8 +1216,9 @@ export const MobileLoansDirectoryView: React.FC<MobileLoansDirectoryViewProps> =
               </button>
               <button
                 type="button"
+                disabled={isWriteDisabled}
                 onClick={handleConfirmDelete}
-                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-md transition-colors cursor-pointer"
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs shadow-md transition-colors cursor-pointer"
               >
                 Yes, Delete
               </button>
@@ -1231,13 +1237,16 @@ export const MobileLoansDirectoryView: React.FC<MobileLoansDirectoryViewProps> =
         currentUser={currentUser}
         onClose={() => setPauseModalLoan(null)}
         onConfirmPause={(loanId, options) => {
+          if (isWriteDisabled) return;
           onPauseResumeLoan(loanId, options);
           setPauseModalLoan(null);
         }}
         onConfirmResume={(loanId, options) => {
+          if (isWriteDisabled) return;
           onPauseResumeLoan(loanId, options);
           setPauseModalLoan(null);
         }}
+        isReadOnly={isWriteDisabled}
       />
 
     </div>

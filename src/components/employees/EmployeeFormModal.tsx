@@ -20,6 +20,7 @@ interface EmployeeFormModalProps {
   salaryCalculationMode?: SalaryCalculationMode;
   employmentTypeRules?: EmploymentTypeRule[];
   initialTab?: 'quick' | 'standard';
+  isReadOnly?: boolean;
 }
 
 const MONTHS_LIST = [
@@ -51,6 +52,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
   salaryCalculationMode = 'gross-to-net',
   employmentTypeRules = DEFAULT_EMPLOYMENT_TYPE_RULES,
   initialTab = 'quick',
+  isReadOnly = false,
 }) => {
   const [activeTab, setActiveTab] = useState<'quick' | 'standard'>(
     editingEmployee ? 'standard' : (initialTab || 'quick')
@@ -66,6 +68,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
   }, [editingEmployee, initialTab, isOpen]);
 
   const handleSaveMultiple = (emps: Omit<Employee, 'id'>[]) => {
+    if (isReadOnly) return;
     if (onSaveMultiple) {
       onSaveMultiple(emps);
     } else {
@@ -369,6 +372,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     if (!formData.firstName.trim() || !formData.lastName.trim()) {
       setActiveSection('identity');
       return;
@@ -428,11 +432,6 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
   return (
     <div 
       className="fixed top-9 inset-x-0 bottom-0 z-40 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-hidden select-none"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          onClose();
-        }
-      }}
     >
       <div className={`app-surface-card relative bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-xl w-full ${
         activeTab === 'quick' && !editingEmployee ? 'max-w-4xl' : 'max-w-2xl'
@@ -481,14 +480,6 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
               </div>
             )}
           </div>
-          <button 
-            type="button"
-            onClick={onClose} 
-            className="p-1 rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-            title="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Section Segmented Navigation for Detailed Form */}
@@ -533,6 +524,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
             onSaveMultiple={handleSaveMultiple}
             onCancel={onClose}
             onSwitchToStandard={() => setActiveTab('standard')}
+            isReadOnly={isReadOnly}
           />
         ) : (
           /* Form Container */
@@ -540,6 +532,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
           
           {/* Scrollable Form Body */}
           <div className="p-5 space-y-4 overflow-y-auto flex-1">
+          <fieldset disabled={isReadOnly} className="app-readonly-fieldset space-y-4 border-0 p-0 m-0 min-w-0">
           
             {/* Section 1: Employee Details */}
             <div className={activeSection === 'all' || activeSection === 'identity' ? 'app-subtle-surface bg-zinc-50/40 dark:bg-zinc-900/30 border border-zinc-200/70 dark:border-zinc-800/70 rounded-xl p-4 space-y-3' : 'hidden'}>
@@ -1213,31 +1206,34 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
               </div>
             </div>
 
+          </fieldset>
           </div>
 
           {/* Fixed Bottom Footer */}
           <div className="flex items-center justify-between px-5 py-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-950/40 shrink-0">
             <div className="flex items-center gap-2">
-              {editingEmployee && onDelete ? (
+              {editingEmployee && onDelete && !isReadOnly ? (
                 <button 
                   type="button" 
+                  disabled={isReadOnly}
                   onClick={() => {
+                    if (isReadOnly) return;
                     if (confirm(`Are you sure you want to permanently delete employee ${editingEmployee.firstName} ${editingEmployee.lastName} (${editingEmployee.code})?`)) {
                       onDelete(editingEmployee.id);
                       onClose();
                     }
                   }}
-                  className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/40 transition-colors cursor-pointer flex items-center gap-1.5"
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/40 transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Delete this employee record"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Delete Staff</span>
                 </button>
-              ) : (
+              ) : !editingEmployee ? (
                 <div className="text-[11px] text-zinc-400">
                   <span className="font-mono text-zinc-500 dark:text-zinc-400">[{formData.code}]</span> &bull; New employee entry
                 </div>
-              )}
+              ) : null}
             </div>
             <div className="flex items-center gap-2">
               <button 
@@ -1249,7 +1245,8 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
               </button>
               <button 
                 type="submit"
-                className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-zinc-900 transition-colors shadow-xs cursor-pointer"
+                disabled={isReadOnly}
+                className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-zinc-900 transition-colors shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {editingEmployee ? 'Save Changes' : 'Create Employee'}
               </button>

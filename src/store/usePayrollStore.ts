@@ -67,7 +67,8 @@ import {
   deleteLoanFromCloud,
   deletePayoutFromCloud,
   deleteAbsenceFromCloud,
-  deleteContributionFromCloud
+  deleteContributionFromCloud,
+  saveContributionSchemesToCloud
 } from '../services/supabaseClient';
 import { saveCompanyDataToDb, getCompanyDataFromDb, migrateFromLocalStorageIfNeeded } from './payrollDb';
 import { verifyCredential } from '../utils/cryptoAuth';
@@ -3460,23 +3461,29 @@ export function usePayrollStore() {
       name: trimmedName,
       description: scheme.description?.trim() || '',
     };
+    lastLocalUploadTimeRef.current = Date.now();
+
+    const computeUpdatedSchemes = (existing: ContributionScheme[]) => {
+      const idx = existing.findIndex(s => s.id === normalized.id);
+      if (idx >= 0) {
+        return existing.map((s, i) => {
+          if (i === idx) return normalized;
+          return normalized.isDefault ? { ...s, isDefault: false } : s;
+        });
+      }
+      const base = normalized.isDefault
+        ? existing.map(s => ({ ...s, isDefault: false }))
+        : existing;
+      return [...base, normalized];
+    };
+
+    const nextSchemesForCloud = computeUpdatedSchemes(state.contributionSchemes || []);
+
     setState(prev => {
       const existing = prev.contributionSchemes || [];
       const idx = existing.findIndex(s => s.id === normalized.id);
       const oldName = idx >= 0 ? existing[idx].name : null;
-
-      let updated: ContributionScheme[];
-      if (idx >= 0) {
-        updated = existing.map((s, i) => {
-          if (i === idx) return normalized;
-          return normalized.isDefault ? { ...s, isDefault: false } : s;
-        });
-      } else {
-        const base = normalized.isDefault
-          ? existing.map(s => ({ ...s, isDefault: false }))
-          : existing;
-        updated = [...base, normalized];
-      }
+      const updated = computeUpdatedSchemes(existing);
 
       const shouldRenameRecords = Boolean(oldName && oldName !== trimmedName);
       const updatedContributions = shouldRenameRecords
@@ -3490,14 +3497,38 @@ export function usePayrollStore() {
           )
         : prev.contributionPayouts;
 
-      return {
+      const nextState: AppState = {
         ...prev,
         contributionSchemes: updated,
         contributionSchemesInitialized: true,
         employeeContributions: updatedContributions,
         contributionPayouts: updatedPayouts,
       };
+
+      // Persist immediately to localStorage + IndexedDB so a fast reload never loses scheme rules
+      if (activeCompanyId) {
+        try {
+          localStorage.setItem(COMPANY_DATA_PREFIX + activeCompanyId, JSON.stringify(nextState));
+        } catch (e) {
+          console.warn('Failed to save contribution schemes to localStorage:', e);
+        }
+        saveCompanyDataToDb(activeCompanyId, nextState).catch(() => {});
+      }
+
+      return nextState;
     });
+
+    // Push immediately to Supabase (0ms debounce) so reload fetches updated rules
+    if (activeCompanyId && getSavedCloudConfig().isEnabled) {
+      saveContributionSchemesToCloud(nextSchemesForCloud, activeCompanyId).then(res => {
+        lastLocalUploadTimeRef.current = Date.now();
+        if (!res.success) {
+          console.warn('Failed to sync contribution schemes to cloud:', res.error);
+        }
+      }).catch(err => {
+        console.warn('Failed to sync contribution schemes to cloud:', err);
+      });
+    }
 
     logAuditEvent(
       activeCompanyId || '',
@@ -3510,17 +3541,39 @@ export function usePayrollStore() {
   const deleteContributionScheme = (id: string) => {
     if (!guardCloudMutation('delete contribution scheme')) return;
     const existing = (state.contributionSchemes || []).find(s => s.id === id);
-    setState(prev => {
-      const remaining = (prev.contributionSchemes || []).filter(s => s.id !== id);
+    lastLocalUploadTimeRef.current = Date.now();
+
+    const computeRemaining = (list: ContributionScheme[]) => {
+      const remaining = list.filter(s => s.id !== id);
       if (remaining.length > 0 && !remaining.some(s => s.isDefault)) {
         remaining[0] = { ...remaining[0], isDefault: true };
       }
-      return {
+      return remaining;
+    };
+
+    const nextRemainingForCloud = computeRemaining(state.contributionSchemes || []);
+
+    setState(prev => {
+      const remaining = computeRemaining(prev.contributionSchemes || []);
+      const nextState: AppState = {
         ...prev,
         contributionSchemes: remaining,
         contributionSchemesInitialized: true,
       };
+      if (activeCompanyId) {
+        try {
+          localStorage.setItem(COMPANY_DATA_PREFIX + activeCompanyId, JSON.stringify(nextState));
+        } catch {}
+        saveCompanyDataToDb(activeCompanyId, nextState).catch(() => {});
+      }
+      return nextState;
     });
+
+    if (activeCompanyId && getSavedCloudConfig().isEnabled) {
+      saveContributionSchemesToCloud(nextRemainingForCloud, activeCompanyId).catch(err => {
+        console.warn('Failed to sync deleted contribution scheme to cloud:', err);
+      });
+    }
 
     if (existing) {
       logAuditEvent(

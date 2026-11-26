@@ -1573,17 +1573,10 @@ export const CloudStaffGate: React.FC<CloudStaffGateProps> = ({
       {isForgotModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-in fade-in">
           <div className="app-surface-card bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 max-w-sm w-full shadow-xl space-y-3.5 text-xs">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-2.5">
               <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                 Password Recovery
               </span>
-              <button
-                type="button"
-                onClick={() => setIsForgotModalOpen(false)}
-                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
-              >
-                ✕
-              </button>
             </div>
 
             {recoveryError && (
@@ -1710,6 +1703,16 @@ export const CloudStaffGate: React.FC<CloudStaffGateProps> = ({
                 </button>
               </div>
             )}
+
+            <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setIsForgotModalOpen(false)}
+                className="px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium transition cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         </div>
       )}

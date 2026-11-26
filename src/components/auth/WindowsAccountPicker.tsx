@@ -74,6 +74,7 @@ interface WindowsAccountPickerProps {
   isMobileView?: boolean;
   isSimulatorMode?: boolean;
   onToggleSimulator?: () => void;
+  isReadOnly?: boolean;
 }
 
 export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
@@ -99,6 +100,7 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
   isMobileView,
   isSimulatorMode,
   onToggleSimulator,
+  isReadOnly = false,
 }) => {
   const [internalIsMobile, setInternalIsMobile] = useState<boolean>(() => {
     return typeof window !== 'undefined' ? window.innerWidth < 768 : false;
@@ -116,8 +118,8 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
   const isElectron = typeof window !== 'undefined' && (Boolean((window as any).electronAPI) || /electron/i.test(navigator.userAgent));
   const isAdmin = currentUser?.role === 'Admin';
   const isAuditor = currentUser?.role === 'Auditor';
-  // Only Admin can create/add companies; Payroll Officers and Auditors cannot
-  const canAddCompany = !currentUser || isAdmin;
+  // Only Admin can create/add companies; Payroll Officers, Auditors, and offline users cannot
+  const canAddCompany = (!currentUser || isAdmin) && !isReadOnly;
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
   const [isCloudModalOpen, setIsCloudModalOpen] = useState(false);
@@ -432,6 +434,7 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
   // Complete Password Reset
   const handleCompletePasswordReset = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     setRecoveryError(null);
 
     if (!selectedForPassword) return;
@@ -468,7 +471,7 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
 
   // Open Create Modal — Admin only
   const openCreateModal = () => {
-    if (!canAddCompany) return;
+    if (!canAddCompany || isReadOnly) return;
     setFormName('');
     setFormSubtitle('');
     setFormAddress('');
@@ -488,7 +491,7 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
 
   // Open Edit Profile Modal (Strictly company profile details)
   const openEditModal = (comp: CompanyAccount) => {
-    if (isAuditor) return;
+    if (isAuditor || isReadOnly) return;
     setEditingCompany(comp);
     setFormName(comp.name);
     setFormSubtitle(comp.subtitle || '');
@@ -502,7 +505,7 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
 
   // Open Dedicated Password / PIN Modal (Strictly security & recovery, no company profile inputs)
   const openPasswordModal = (comp: CompanyAccount) => {
-    if (!isAdmin) return;
+    if (!isAdmin || isReadOnly) return;
     setPasswordModalCompany(comp);
     setPwdModalHasPassword(Boolean(comp.hasPassword));
     setPwdModalCurrentPassword('');
@@ -530,6 +533,7 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
   // Save changes from dedicated Password Modal
   const handleSavePasswordOnly = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     setPwdModalError(null);
 
     if (!passwordModalCompany) return;
@@ -620,6 +624,7 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
 
   const handleSaveCompany = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     setFormError(null);
 
     if (!formName.trim()) {
@@ -1147,20 +1152,22 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
                       </button>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsRecoveringPassword(true);
-                        setRecoveryStep('answer');
-                        setRecoveryAnswerInput('');
-                        setRecoveryError(null);
-                        setRecoverySuccessMessage(null);
-                      }}
-                      className="text-[11px] text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 transition inline-flex items-center gap-1 cursor-pointer font-medium hover:underline"
-                    >
-                      <KeyRound className="w-3 h-3 text-zinc-400" />
-                      <span>Forgot Password?</span>
-                    </button>
+                    {!isReadOnly && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsRecoveringPassword(true);
+                          setRecoveryStep('answer');
+                          setRecoveryAnswerInput('');
+                          setRecoveryError(null);
+                          setRecoverySuccessMessage(null);
+                        }}
+                        className="text-[11px] text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 transition inline-flex items-center gap-1 cursor-pointer font-medium hover:underline"
+                      >
+                        <KeyRound className="w-3 h-3 text-zinc-400" />
+                        <span>Forgot Password?</span>
+                      </button>
+                    )}
                   </div>
 
                   {showHint && selectedForPassword.passwordHint && (
@@ -1311,6 +1318,7 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
             onUpdateCurrentUser={onUpdateCurrentUser}
             onSignOut={onSignOut}
             isMobileView={isMobile}
+            isReadOnly={isReadOnly}
           />
         ) : isTeamPageOpen ? (
           /* VIEW 3: FULL PAGE AUTHORIZED TEAM MEMBERS (includes Admin Trash page) */
@@ -1320,6 +1328,7 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
             trashedCompanies={trashedCompanies}
             onRestoreCompany={onRestoreCompany}
             onPermanentlyDeleteCompany={onPermanentlyDeleteCompany}
+            isReadOnly={isReadOnly}
           />
         ) : isLocalTrashPageOpen && isAdmin ? (
           /* VIEW 4: FULL PAGE TRASH (offline/local mode fallback when Authorized Staff is hidden) */
@@ -1329,6 +1338,7 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
             backLabel="Workspaces"
             onRestoreCompany={onRestoreCompany}
             onPermanentlyDeleteCompany={onPermanentlyDeleteCompany}
+            isReadOnly={isReadOnly}
           />
         ) : (
           /* VIEW 3: MINIMALIST ACCOUNT SELECTION GRID */
@@ -1461,7 +1471,7 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
                         }}
                       >
                         {/* Top Action Options Button */}
-                        {!isAuditor && (
+                        {!isAuditor && !isReadOnly && (
                           <div
                             data-company-action-menu
                             className="absolute top-2.5 right-2.5 z-20"
@@ -1605,17 +1615,12 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
             <div
               className={`fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-center animate-in fade-in duration-150 ${isMobile ? 'items-end p-0' : 'items-end sm:items-center p-0 sm:p-4'
                 }`}
-              onClick={() => {
-                setIsCreateModalOpen(false);
-                setEditingCompany(null);
-              }}
             >
               <div
                 className={`app-surface-card bg-white dark:bg-[#121215] border-zinc-200 dark:border-zinc-800 w-full shadow-2xl overflow-hidden flex flex-col duration-200 ${isMobile
                     ? 'border-t rounded-t-3xl max-h-[92vh] animate-in slide-in-from-bottom'
                     : 'border-t sm:border rounded-t-3xl sm:rounded-xl sm:max-w-lg max-h-[92vh] sm:max-h-[90vh] animate-in slide-in-from-bottom sm:slide-in-from-bottom-0 sm:zoom-in-95'
                   }`}
-                onClick={(e) => e.stopPropagation()}
               >
                 {/* Mobile Sheet Handle */}
                 <div className={`${isMobile ? 'flex' : 'flex sm:hidden'} justify-center pt-2.5 pb-0.5 shrink-0`}>
@@ -1632,15 +1637,6 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
                         {editingCompany ? 'Edit Company Profile' : 'Add New Company'}
                       </h3>
                     </div>
-                    <button
-                      onClick={() => {
-                        setIsCreateModalOpen(false);
-                        setEditingCompany(null);
-                      }}
-                      className="p-1 rounded text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
                   </div>
 
                   {/* Modal Body Form */}
@@ -1979,13 +1975,6 @@ export const WindowsAccountPicker: React.FC<WindowsAccountPickerProps> = ({
                           <p className="text-[10px] text-zinc-400 truncate max-w-[180px]">{passwordModalCompany.name}</p>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setPasswordModalCompany(null)}
-                        className="p-1 rounded text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition cursor-pointer"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
                     </div>
 
                     {/* Body */}

@@ -993,6 +993,7 @@ export const AbsenceLogView: React.FC<AbsenceLogViewProps> = ({
                     <button
                       type="button"
                       onClick={() => {
+                        if (isWriteDisabled) return;
                         if (confirm(`Delete absence record for ${emp.firstName} ${emp.lastName}?`)) {
                           onDeleteAbsence(viewingAbsence.id);
                           setViewingAbsence(null);

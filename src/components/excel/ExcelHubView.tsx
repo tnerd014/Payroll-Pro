@@ -39,6 +39,7 @@ interface ExcelHubViewProps {
   absences?: EmployeeAbsenceRecord[];
   snapshots?: PayrollSnapshot[];
   company?: CompanyProfile;
+  isReadOnly?: boolean;
 }
 
 export const ExcelHubView: React.FC<ExcelHubViewProps> = ({
@@ -55,7 +56,8 @@ export const ExcelHubView: React.FC<ExcelHubViewProps> = ({
   payouts = [],
   absences = [],
   snapshots = [],
-  company
+  company,
+  isReadOnly = false
 }) => {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
@@ -115,6 +117,7 @@ export const ExcelHubView: React.FC<ExcelHubViewProps> = ({
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isReadOnly) return;
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -137,6 +140,7 @@ export const ExcelHubView: React.FC<ExcelHubViewProps> = ({
   };
 
   const handleConfirmImport = () => {
+    if (isReadOnly) return;
     if (!parsedData) return;
     onImportEmployees(parsedData, importMode);
     setIsImportModalOpen(false);
@@ -222,15 +226,21 @@ export const ExcelHubView: React.FC<ExcelHubViewProps> = ({
               ref={fileInputRef}
               accept=".xlsx,.xls,.csv"
               onChange={handleFileChange}
+              disabled={isReadOnly}
               className="hidden"
               id="excel-file-upload"
             />
             <label
-              htmlFor="excel-file-upload"
-              className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded text-xs font-medium app-surface-card border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
+              htmlFor={isReadOnly ? undefined : 'excel-file-upload'}
+              title={isReadOnly ? 'Importing is disabled in offline read-only mode' : undefined}
+              className={`w-full flex items-center justify-center gap-2 px-4 py-2 rounded text-xs font-medium app-surface-card border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 transition-colors ${
+                isReadOnly
+                  ? 'opacity-45 cursor-not-allowed pointer-events-none'
+                  : 'hover:bg-zinc-100 dark:hover:bg-zinc-800/80 cursor-pointer'
+              }`}
             >
               <Upload className="w-3.5 h-3.5" />
-              <span>Select Excel File to Upload</span>
+              <span>{isReadOnly ? 'Import Disabled (Offline)' : 'Select Excel File to Upload'}</span>
             </label>
           </div>
         </div>
@@ -246,7 +256,6 @@ export const ExcelHubView: React.FC<ExcelHubViewProps> = ({
                 <FileSpreadsheet className="w-4 h-4" />
                 Confirm Excel Data Import
               </h3>
-              <button onClick={() => setIsImportModalOpen(false)} className="text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100">✕</button>
             </div>
 
             <div className="bg-zinc-50 dark:bg-zinc-950 app-subtle-surface p-3 rounded border border-zinc-200 dark:border-zinc-800 space-y-1 text-xs">
@@ -330,7 +339,8 @@ export const ExcelHubView: React.FC<ExcelHubViewProps> = ({
               </button>
               <button
                 onClick={handleConfirmImport}
-                className="px-4 py-1.5 rounded text-xs font-medium app-primary-btn transition-colors shadow-none"
+                disabled={isReadOnly}
+                className="px-4 py-1.5 rounded text-xs font-medium app-primary-btn transition-colors shadow-none disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 Apply Import ({parsedData.length} records)
               </button>

@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { 
   FileSpreadsheet, 
-  Download, 
-  X 
+  Download 
 } from 'lucide-react';
 import { ExportScope, ExportOptions, ExportInformationScope } from '../../engine/excelEngine';
 import { MONTHS } from '../../store/usePayrollStore';
@@ -141,12 +140,6 @@ export const ExportScopeModal: React.FC<ExportScopeModalProps> = ({
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1 rounded text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Modal Body */}

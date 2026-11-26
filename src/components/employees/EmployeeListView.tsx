@@ -389,6 +389,7 @@ interface ExitEmployeeModalProps {
   activeLoan?: EmployeeLoan | null;
   onClose: () => void;
   onConfirm: (empId: string, exitDate: string, reason: string, notes: string) => void;
+  isReadOnly?: boolean;
 }
 
 const ExitEmployeeModal: React.FC<ExitEmployeeModalProps> = ({
@@ -397,6 +398,7 @@ const ExitEmployeeModal: React.FC<ExitEmployeeModalProps> = ({
   activeLoan,
   onClose,
   onConfirm,
+  isReadOnly = false,
 }) => {
   const [exitDate, setExitDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [reason, setReason] = useState('Resignation');
@@ -430,16 +432,11 @@ const ExitEmployeeModal: React.FC<ExitEmployeeModalProps> = ({
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Body */}
         <div className="p-4 space-y-3.5 text-xs">
+          <fieldset disabled={isReadOnly} className="app-readonly-fieldset space-y-3.5 border-0 p-0 m-0 min-w-0">
           {activeLoan && (activeLoan.remainingBalance || 0) > 0 && (
             <div className="p-3 bg-amber-500/10 border border-amber-500/25 rounded-lg flex items-start gap-2.5">
               <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
@@ -500,6 +497,7 @@ const ExitEmployeeModal: React.FC<ExitEmployeeModalProps> = ({
           <div className="p-2.5 bg-blue-500/10 border border-blue-500/20 rounded-lg text-[11px] text-blue-700 dark:text-blue-300 leading-relaxed">
             💡 <strong>Payroll Rule:</strong> {employee.firstName} will be included in the payroll of their exit month ({formatDate(exitDate)}), and automatically omitted from all following months.
           </div>
+          </fieldset>
         </div>
 
         {/* Footer */}
@@ -513,8 +511,9 @@ const ExitEmployeeModal: React.FC<ExitEmployeeModalProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onConfirm(employee.id, exitDate, reason, notes)}
-            className="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium shadow-xs transition cursor-pointer"
+            disabled={isReadOnly}
+            onClick={() => { if (isReadOnly) return; onConfirm(employee.id, exitDate, reason, notes); }}
+            className="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-medium shadow-xs transition cursor-pointer"
           >
             Confirm Deactivation
           </button>
@@ -529,6 +528,7 @@ interface ReactivateEmployeeModalProps {
   employee: Employee | null;
   onClose: () => void;
   onConfirm: (empId: string, resumptionDate: string, newGross: number) => void;
+  isReadOnly?: boolean;
 }
 
 const ReactivateEmployeeModal: React.FC<ReactivateEmployeeModalProps> = ({
@@ -536,6 +536,7 @@ const ReactivateEmployeeModal: React.FC<ReactivateEmployeeModalProps> = ({
   employee,
   onClose,
   onConfirm,
+  isReadOnly = false,
 }) => {
   const [resumptionDate, setResumptionDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [grossSalary, setGrossSalary] = useState<number>(0);
@@ -568,16 +569,11 @@ const ReactivateEmployeeModal: React.FC<ReactivateEmployeeModalProps> = ({
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Body */}
         <div className="p-4 space-y-3.5 text-xs">
+          <fieldset disabled={isReadOnly} className="app-readonly-fieldset space-y-3.5 border-0 p-0 m-0 min-w-0">
           <div className="p-3 bg-emerald-500/10 border border-emerald-500/25 rounded-lg text-[11px] text-emerald-900 dark:text-emerald-200 space-y-1">
             <div className="font-semibold flex items-center gap-1.5">
               <span>Multi-Stint Employment History Preserved</span>
@@ -616,6 +612,7 @@ const ReactivateEmployeeModal: React.FC<ReactivateEmployeeModalProps> = ({
           <div className="p-2.5 bg-blue-500/10 border border-blue-500/20 rounded-lg text-[11px] text-blue-700 dark:text-blue-300 leading-relaxed">
             💡 <strong>Payroll Inclusion:</strong> {employee.firstName} will start appearing on payroll again from their resumption month ({formatDate(resumptionDate)}) onwards. Past gap months will remain untouched.
           </div>
+          </fieldset>
         </div>
 
         {/* Footer */}
@@ -629,8 +626,9 @@ const ReactivateEmployeeModal: React.FC<ReactivateEmployeeModalProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onConfirm(employee.id, resumptionDate, grossSalary)}
-            className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium shadow-xs transition cursor-pointer"
+            disabled={isReadOnly}
+            onClick={() => { if (isReadOnly) return; onConfirm(employee.id, resumptionDate, grossSalary); }}
+            className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-medium shadow-xs transition cursor-pointer"
           >
             Confirm Re-hire &amp; Activate
           </button>
@@ -710,6 +708,7 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
   const [reactivatingEmp, setReactivatingEmp] = useState<Employee | null>(null);
 
   const handleConfirmExit = (empId: string, exitDate: string, reason: string, notes: string) => {
+    if (isWriteDisabled) return;
     const emp = employees.find(e => e.id === empId);
     if (!emp) return;
 
@@ -743,6 +742,7 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
   };
 
   const handleConfirmReactivate = (empId: string, resumptionDate: string, newGross: number) => {
+    if (isWriteDisabled) return;
     const emp = employees.find(e => e.id === empId);
     if (!emp) return;
 
@@ -777,13 +777,14 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
   const lastAddTriggerRef = React.useRef(addEmployeeTrigger || 0);
 
   useEffect(() => {
+    if (isWriteDisabled) return;
     if (addEmployeeTrigger && addEmployeeTrigger > lastAddTriggerRef.current) {
       lastAddTriggerRef.current = addEmployeeTrigger;
       setEditingEmp(null);
       setModalTab('quick');
       setIsModalOpen(true);
     }
-  }, [addEmployeeTrigger]);
+  }, [addEmployeeTrigger, isWriteDisabled]);
 
   const [menuCoords, setMenuCoords] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
 
@@ -923,6 +924,7 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
     .reduce((sum, e) => sum + e.monthlyGross, 0);
 
   const handleEdit = (emp: Employee) => {
+    if (isWriteDisabled) return;
     setEditingEmp(emp);
     setIsModalOpen(true);
   };
@@ -933,6 +935,7 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
   };
 
   const handleSave = (empData: Omit<Employee, 'id'>) => {
+    if (isWriteDisabled) return;
     if (editingEmp) {
       onUpdateEmployee(editingEmp.id, empData);
     } else {
@@ -1395,6 +1398,7 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
           salaryCalculationMode={salaryCalculationMode}
           employmentTypeRules={employmentTypeRules}
           initialTab={modalTab}
+          isReadOnly={isWriteDisabled}
         />
       )}
 
@@ -1417,6 +1421,7 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
         activeLoan={loans.find(l => l.employeeId === exitingEmp?.id && l.status === 'Active' && (l.remainingBalance || 0) > 0)}
         onClose={() => setExitingEmp(null)}
         onConfirm={handleConfirmExit}
+        isReadOnly={isWriteDisabled}
       />
 
       {/* ── Reactivate Employee Modal ── */}
@@ -1425,6 +1430,7 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
         employee={reactivatingEmp}
         onClose={() => setReactivatingEmp(null)}
         onConfirm={handleConfirmReactivate}
+        isReadOnly={isWriteDisabled}
       />
     </div>
   );

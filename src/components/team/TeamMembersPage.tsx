@@ -50,6 +50,7 @@ interface TeamMembersPageProps {
     companyId: string,
     downloadBackup?: boolean
   ) => { success: boolean; error?: string };
+  isReadOnly?: boolean;
 }
 
 export const TeamMembersPage: React.FC<TeamMembersPageProps> = ({
@@ -58,6 +59,7 @@ export const TeamMembersPage: React.FC<TeamMembersPageProps> = ({
   trashedCompanies = [],
   onRestoreCompany,
   onPermanentlyDeleteCompany,
+  isReadOnly = false,
 }) => {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -228,6 +230,7 @@ export const TeamMembersPage: React.FC<TeamMembersPageProps> = ({
   };
 
   const handleOpenAdd = () => {
+    if (isReadOnly) return;
     setName('');
     setEmail('');
     setUsername('');
@@ -244,6 +247,7 @@ export const TeamMembersPage: React.FC<TeamMembersPageProps> = ({
 
   const handleSaveMember = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     if (!name.trim()) {
       setFormError('Please enter full name');
       return;
@@ -315,6 +319,7 @@ export const TeamMembersPage: React.FC<TeamMembersPageProps> = ({
 
   // Direct Inline Role Update
   const handleRoleChange = async (member: TeamMember, newRole: TeamMemberRole) => {
+    if (isReadOnly) return;
     if (member.role === newRole) return;
 
     const oldRole = member.role;
@@ -339,6 +344,7 @@ export const TeamMembersPage: React.FC<TeamMembersPageProps> = ({
 
   // Open Edit Modal
   const handleOpenEdit = (member: TeamMember) => {
+    if (isReadOnly) return;
     setEditingMember(member);
     setEditName(member.name);
     setEditEmail(member.email || '');
@@ -351,6 +357,7 @@ export const TeamMembersPage: React.FC<TeamMembersPageProps> = ({
 
   // Request Toggle Member Active / Deactivated
   const handleToggleActive = (member: TeamMember) => {
+    if (isReadOnly) return;
     const nextActive = member.isActive === false ? true : false;
     setConfirmAction({
       type: 'toggle-active',
@@ -367,6 +374,7 @@ export const TeamMembersPage: React.FC<TeamMembersPageProps> = ({
   // Save Edit Member
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     if (!editingMember) return;
     if (!editName.trim()) {
       setEditError('Name is required');
@@ -415,6 +423,7 @@ export const TeamMembersPage: React.FC<TeamMembersPageProps> = ({
   };
 
   const handleDeleteMember = (memberId: string, memberName: string) => {
+    if (isReadOnly) return;
     const member = members.find(m => m.id === memberId) || ({ id: memberId, name: memberName } as TeamMember);
     setConfirmAction({
       type: 'delete',
@@ -427,6 +436,7 @@ export const TeamMembersPage: React.FC<TeamMembersPageProps> = ({
   };
 
   const handleExecuteConfirmAction = async () => {
+    if (isReadOnly) return;
     if (!confirmAction) return;
     const { type, member } = confirmAction;
     setIsExecutingAction(true);
@@ -515,6 +525,7 @@ Password: ${createdCredentials.pass}`;
         backLabel="Authorized Staff"
         onRestoreCompany={onRestoreCompany}
         onPermanentlyDeleteCompany={onPermanentlyDeleteCompany}
+        isReadOnly={isReadOnly}
       />
     );
   }
@@ -689,9 +700,10 @@ Password: ${createdCredentials.pass}`;
 
             <button
               type="button"
+              disabled={isReadOnly}
               onClick={handleOpenAdd}
-              className="app-primary-btn h-10 w-10 sm:w-auto px-0 sm:px-4 rounded-xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:opacity-90 font-medium text-xs transition inline-flex items-center justify-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0"
-              title="Add Member"
+              className="app-primary-btn h-10 w-10 sm:w-auto px-0 sm:px-4 rounded-xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:opacity-90 font-medium text-xs transition inline-flex items-center justify-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+              title={isReadOnly ? 'Adding members is disabled while offline' : 'Add Member'}
               aria-label="Add Member"
             >
               <Plus className="w-4 h-4" />
@@ -746,7 +758,7 @@ Password: ${createdCredentials.pass}`;
                   (currentUser?.username && member.username && currentUser.username.toLowerCase() === member.username.toLowerCase())
                 );
                 const isAdmin = currentUser?.role === 'Admin';
-                const canManageMember = isAdmin && !isSelf;
+                const canManageMember = isAdmin && !isSelf && !isReadOnly;
                 const presence = onlineMembers.find((p) => p.memberId === member.id);
                 const isOnline = Boolean(presence);
                 const nameParts = (member.name || 'User').trim().split(/\s+/);
@@ -876,7 +888,7 @@ Password: ${createdCredentials.pass}`;
                     (currentUser?.username && member.username && currentUser.username.toLowerCase() === member.username.toLowerCase())
                   );
                   const isAdmin = currentUser?.role === 'Admin';
-                  const canManageMember = isAdmin && !isSelf;
+                  const canManageMember = isAdmin && !isSelf && !isReadOnly;
                   return (
                     <div 
                       key={member.id} 

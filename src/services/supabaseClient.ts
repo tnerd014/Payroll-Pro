@@ -722,9 +722,18 @@ export async function uploadCompanyDataToSupabase(
       ? { ...basePvPayload, contribution_schemes: options.contributionSchemes }
       : basePvPayload;
     const { error: pvUpsertErr } = await client.from('payroll_variables').upsert(pvPayload);
-    if (pvUpsertErr && options?.contributionSchemes !== undefined && /contribution_schemes/i.test(pvUpsertErr.message || '')) {
-      // Graceful fallback for cloud schemas that have not added contribution_schemes yet
-      await client.from('payroll_variables').upsert(basePvPayload);
+    if (pvUpsertErr) {
+      console.warn('[CloudSync] payroll_variables upsert error:', pvUpsertErr.message);
+      if (options?.contributionSchemes !== undefined && !/contribution_schemes/i.test(pvUpsertErr.message || '')) {
+        // Even if another column is missing in an older cloud schema, still persist contribution_schemes directly
+        await client
+          .from('payroll_variables')
+          .update({ contribution_schemes: options.contributionSchemes, updated_at: new Date().toISOString() })
+          .eq('company_id', companyId);
+      } else if (options?.contributionSchemes !== undefined && /contribution_schemes/i.test(pvUpsertErr.message || '')) {
+        // Graceful fallback for cloud schemas that have not added contribution_schemes yet
+        await client.from('payroll_variables').upsert(basePvPayload);
+      }
     }
 
     // 5. Upsert PAYE Tax Variables
@@ -2248,6 +2257,50 @@ export async function savePayeVariablesToCloud(vars: PayeTaxVariables, companyId
 /**
  * Saves company email settings directly to the cloud database
  */
+export async function saveContributionSchemesToCloud(
+  schemes: ContributionScheme[],
+  companyId: string
+): Promise<{ success: boolean; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { success: false, error: 'Cloud server not connected.' };
+
+  try {
+    const now = new Date().toISOString();
+    const { data, error } = await client
+      .from('payroll_variables')
+      .update({
+        contribution_schemes: schemes,
+        updated_at: now,
+      })
+      .eq('company_id', companyId)
+      .select('company_id');
+
+    if (error) {
+      if (error.message && /contribution_schemes/i.test(error.message)) {
+        console.warn('[CloudSync] Supabase payroll_variables table is missing contribution_schemes column. Run: ALTER TABLE public.payroll_variables ADD COLUMN IF NOT EXISTS contribution_schemes JSONB DEFAULT \'[]\'::jsonb;');
+        return { success: false, error: 'Database missing contribution_schemes column.' };
+      }
+      throw error;
+    }
+
+    if (!data || data.length === 0) {
+      const { error: upsertErr } = await client
+        .from('payroll_variables')
+        .upsert({
+          company_id: companyId,
+          contribution_schemes: schemes,
+          updated_at: now,
+        });
+      if (upsertErr) throw upsertErr;
+    }
+
+    return { success: true };
+  } catch (err: any) {
+    console.error('[CloudSync] Failed to save contribution schemes:', err);
+    return { success: false, error: err?.message || 'Failed to save contribution schemes.' };
+  }
+}
+
 export async function saveEmailSettingsToCloud(settings: any, companyId: string): Promise<{
   success: boolean;
   error?: string;

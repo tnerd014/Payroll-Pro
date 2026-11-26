@@ -71,6 +71,8 @@ import { fetchAuditLogs } from '../../../services/supabaseClient';
 import { MONTHS } from '../../../store/usePayrollStore';
 import { SMTP_PRESETS, testEmailServiceConnection } from '../../../services/emailService';
 import { testWhatsAppConnection } from '../../../services/whatsappService';
+import { SchemeRulesModal } from '../../settings/SchemeRulesModal';
+import { summarizeSchemeRules } from '../../../utils/schemeRulesEngine';
 
 export type MobileSettingsTab = 'profile' | 'payroll' | 'excel' | 'email' | 'whatsapp' | 'audit' | 'backup';
 
@@ -446,6 +448,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
   const [editSchemeName, setEditSchemeName] = useState('');
   const [editSchemeDesc, setEditSchemeDesc] = useState('');
   const [editSchemeDefaultAmt, setEditSchemeDefaultAmt] = useState('');
+  const [rulesModalScheme, setRulesModalScheme] = useState<ContributionScheme | null>(null);
 
   const activeSchemes: ContributionScheme[] = useMemo(() => {
     return Array.isArray(contributionSchemes) ? contributionSchemes : [];
@@ -639,11 +642,16 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
   };
 
   const handleStartEditDept = (dept: string) => {
+    if (isWriteDisabled) return;
     setEditingDeptName(dept);
     setEditingDeptVal(dept);
   };
 
   const handleSaveEditDept = (oldName: string) => {
+    if (isWriteDisabled) {
+      setEditingDeptName(null);
+      return;
+    }
     const trimmed = editingDeptVal.trim();
     if (!trimmed || trimmed === oldName) {
       setEditingDeptName(null);
@@ -660,6 +668,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
   };
 
   const handleDeleteDept = (dept: string) => {
+    if (isWriteDisabled) return;
     const assignedCount = employees.filter(e => (e.department || '').toLowerCase() === dept.toLowerCase()).length;
     const msg = assignedCount > 0
       ? `"${dept}" is currently assigned to ${assignedCount} employee(s). Are you sure you want to remove it?`
@@ -672,6 +681,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
   };
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isWriteDisabled) return;
     const file = e.target.files?.[0];
     if (file) {
       const reader = new FileReader();
@@ -683,12 +693,14 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
   };
 
   const handleRemoveLogo = () => {
+    if (isWriteDisabled) return;
     if (confirm('Remove company logo?')) {
       setCompanyForm(prev => ({ ...prev, logoUrl: '' }));
     }
   };
 
   const handleToggleRule = (ruleId: string, field: 'hasPayeDefault' | 'hasPensionDefault') => {
+    if (isWriteDisabled) return;
     const updated = activeRules.map(r =>
       r.id === ruleId ? { ...r, [field]: !r[field] } : r
     );
@@ -697,6 +709,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
 
   // Tax bracket handlers
   const handleAddBracket = () => {
+    if (isWriteDisabled) return;
     const newId = `tier_${Date.now()}`;
     const newBracket: TaxBracket = {
       id: newId,
@@ -711,6 +724,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
   };
 
   const handleRemoveBracket = (id: string) => {
+    if (isWriteDisabled) return;
     const currentBrackets = tvForm.taxBrackets || DEFAULT_PAYE_VARIABLES.taxBrackets;
     if (currentBrackets.length <= 1) {
       alert('You must have at least one tax bracket');
@@ -723,6 +737,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
   };
 
   const handleUpdateBracket = (index: number, updates: Partial<TaxBracket>) => {
+    if (isWriteDisabled) return;
     setTvForm(prev => {
       const updated = [...(prev.taxBrackets || DEFAULT_PAYE_VARIABLES.taxBrackets)];
       updated[index] = { ...updated[index], ...updates };
@@ -732,6 +747,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
 
   // Extra relief condition handlers
   const handleToggleExtraCondition = (condId: string) => {
+    if (isWriteDisabled) return;
     setTvForm(prev => {
       const base = prev.extraConditions && prev.extraConditions.length > 0
         ? prev.extraConditions
@@ -744,6 +760,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
   };
 
   const handleUpdateExtraConditionAmount = (condId: string, amount: number) => {
+    if (isWriteDisabled) return;
     setTvForm(prev => {
       const base = prev.extraConditions && prev.extraConditions.length > 0
         ? prev.extraConditions
@@ -983,7 +1000,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
 
       {/* ── TAB 1: Profile & Identity ── */}
       {activeTab === 'profile' && (
-        <div className="space-y-3 animate-in fade-in duration-150">
+        <fieldset disabled={isWriteDisabled} className="app-readonly-fieldset space-y-3 animate-in fade-in duration-150 border-0 p-0 m-0 min-w-0">
 
           {/* Card 1: Corporate Identity */}
           <div className="app-surface-card bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 overflow-hidden shadow-xs divide-y divide-zinc-100 dark:divide-zinc-800/80">
@@ -1097,23 +1114,25 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
             </div>
 
             {/* Add Department Input */}
-            <form onSubmit={handleAddDept} className="flex items-center gap-2">
-              <input
-                type="text"
-                value={newDeptInput}
-                onChange={(e) => setNewDeptInput(e.target.value)}
-                placeholder="New department name..."
-                className="app-subtle-surface flex-1 h-9 px-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-              />
-              <button
-                type="submit"
-                disabled={!newDeptInput.trim()}
-                className="app-primary-btn h-9 px-3.5 rounded-xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 font-bold text-xs flex items-center gap-1 transition-all disabled:opacity-40 cursor-pointer active:scale-95 shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add</span>
-              </button>
-            </form>
+            {!isWriteDisabled && (
+              <form onSubmit={handleAddDept} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newDeptInput}
+                  onChange={(e) => setNewDeptInput(e.target.value)}
+                  placeholder="New department name..."
+                  className="app-subtle-surface flex-1 h-9 px-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                />
+                <button
+                  type="submit"
+                  disabled={!newDeptInput.trim()}
+                  className="app-primary-btn h-9 px-3.5 rounded-xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 font-bold text-xs flex items-center gap-1 transition-all disabled:opacity-40 cursor-pointer active:scale-95 shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add</span>
+                </button>
+              </form>
+            )}
 
             {/* List of Departments */}
             <div className="space-y-1.5 pt-1">
@@ -1171,24 +1190,26 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => handleStartEditDept(dept)}
-                              className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-200/60 dark:hover:bg-zinc-700 transition cursor-pointer"
-                              title="Edit department name"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteDept(dept)}
-                              className="p-1.5 text-zinc-400 hover:text-rose-500 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer"
-                              title="Delete department"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                          {!isWriteDisabled && (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleStartEditDept(dept)}
+                                className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-200/60 dark:hover:bg-zinc-700 transition cursor-pointer"
+                                title="Edit department name"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteDept(dept)}
+                                className="p-1.5 text-zinc-400 hover:text-rose-500 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer"
+                                title="Delete department"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
                         </>
                       )}
                     </div>
@@ -1198,12 +1219,12 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
             </div>
           </div>
 
-        </div>
+        </fieldset>
       )}
 
       {/* ── TAB 2: Payroll & Tax Rules ── */}
       {activeTab === 'payroll' && (
-        <div className="space-y-3.5 animate-in fade-in duration-150">
+        <fieldset disabled={isWriteDisabled} className="app-readonly-fieldset space-y-3.5 animate-in fade-in duration-150 border-0 p-0 m-0 min-w-0">
 
           {/* Section 0: Salary Calculation Mode */}
           <div className="app-surface-card bg-white dark:bg-zinc-900 rounded-2xl p-3.5 border border-zinc-200/80 dark:border-zinc-800 shadow-xs space-y-2.5">
@@ -1217,8 +1238,12 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setPvForm(prev => ({ ...prev, salaryCalculationMode: 'gross-to-net' }))}
-                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${(pvForm.salaryCalculationMode || 'gross-to-net') === 'gross-to-net'
+                disabled={isWriteDisabled}
+                onClick={() => {
+                  if (isWriteDisabled) return;
+                  setPvForm(prev => ({ ...prev, salaryCalculationMode: 'gross-to-net' }));
+                }}
+                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${(pvForm.salaryCalculationMode || 'gross-to-net') === 'gross-to-net'
                   ? 'bg-blue-50/80 dark:bg-blue-950/40 border-blue-500/70 text-blue-900 dark:text-blue-100 shadow-xs'
                   : 'bg-zinc-50 dark:bg-zinc-800/40 border-zinc-200/60 dark:border-zinc-700/60 text-zinc-600 dark:text-zinc-400'
                   }`}
@@ -1239,8 +1264,12 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
 
               <button
                 type="button"
-                onClick={() => setPvForm(prev => ({ ...prev, salaryCalculationMode: 'net-to-gross' }))}
-                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${(pvForm.salaryCalculationMode || 'gross-to-net') === 'net-to-gross'
+                disabled={isWriteDisabled}
+                onClick={() => {
+                  if (isWriteDisabled) return;
+                  setPvForm(prev => ({ ...prev, salaryCalculationMode: 'net-to-gross' }));
+                }}
+                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${(pvForm.salaryCalculationMode || 'gross-to-net') === 'net-to-gross'
                   ? 'bg-amber-50/80 dark:bg-amber-950/40 border-amber-500/70 text-amber-900 dark:text-amber-100 shadow-xs'
                   : 'bg-zinc-50 dark:bg-zinc-800/40 border-zinc-200/60 dark:border-zinc-700/60 text-zinc-600 dark:text-zinc-400'
                   }`}
@@ -1281,11 +1310,15 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
                 </p>
               </div>
 
-              <label className="relative inline-flex items-center cursor-pointer shrink-0">
+              <label className={`relative inline-flex items-center shrink-0 ${isWriteDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
                 <input
                   type="checkbox"
+                  disabled={isWriteDisabled}
                   checked={Boolean(pvForm.prorateMidMonth)}
-                  onChange={(e) => setPvForm(prev => ({ ...prev, prorateMidMonth: e.target.checked }))}
+                  onChange={(e) => {
+                    if (isWriteDisabled) return;
+                    setPvForm(prev => ({ ...prev, prorateMidMonth: e.target.checked }));
+                  }}
                   className="sr-only peer"
                 />
                 <div className="w-9 h-5 bg-zinc-300 dark:bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
@@ -1544,8 +1577,9 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
                     </span>
                     <button
                       type="button"
+                      disabled={isWriteDisabled}
                       onClick={() => handleToggleExtraCondition(cond.id)}
-                      className={`px-2 py-0.5 rounded-md text-[9px] font-bold border transition-colors cursor-pointer ${cond.enabled
+                      className={`px-2 py-0.5 rounded-md text-[9px] font-bold border transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${cond.enabled
                         ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border-emerald-200/70'
                         : 'bg-zinc-200/60 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-500 border-zinc-300 dark:border-zinc-700'
                         }`}
@@ -1582,14 +1616,16 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
 
               </div>
 
-              <button
-                type="button"
-                onClick={handleAddBracket}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold cursor-pointer active:scale-95 transition-all"
-              >
-                <Plus className="w-3 h-3" />
-                <span>Add Tier</span>
-              </button>
+              {!isWriteDisabled && (
+                <button
+                  type="button"
+                  onClick={handleAddBracket}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold cursor-pointer active:scale-95 transition-all"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Add Tier</span>
+                </button>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -1607,7 +1643,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
                       className="flex-1 bg-transparent text-xs font-bold text-zinc-900 dark:text-zinc-100 border-b border-transparent hover:border-zinc-300 dark:hover:border-zinc-700 focus:border-emerald-500 focus:outline-none"
                     />
 
-                    {(tvForm.taxBrackets || DEFAULT_PAYE_VARIABLES.taxBrackets).length > 1 && (
+                    {!isWriteDisabled && (tvForm.taxBrackets || DEFAULT_PAYE_VARIABLES.taxBrackets).length > 1 && (
                       <button
                         type="button"
                         onClick={() => handleRemoveBracket(bracket.id)}
@@ -1667,18 +1703,20 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
 
               </div>
 
-              <button
-                type="button"
-                onClick={() => setIsAddingCategory(!isAddingCategory)}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold cursor-pointer active:scale-95 transition-all"
-              >
-                <Plus className="w-3 h-3" />
-                <span>{isAddingCategory ? 'Close' : 'Add'}</span>
-              </button>
+              {!isWriteDisabled && (
+                <button
+                  type="button"
+                  onClick={() => setIsAddingCategory(!isAddingCategory)}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold cursor-pointer active:scale-95 transition-all"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>{isAddingCategory ? 'Close' : 'Add'}</span>
+                </button>
+              )}
             </div>
 
             {/* Add Category Form (Collapsible) */}
-            {isAddingCategory && (
+            {isAddingCategory && !isWriteDisabled && (
               <form onSubmit={handleAddEmploymentRule} className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700 space-y-2.5">
                 <span className="text-[11px] font-bold text-zinc-800 dark:text-zinc-200 block">
                   New Custom Category
@@ -1750,29 +1788,31 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
+                        disabled={isWriteDisabled}
                         onClick={() => handleToggleRule(rule.id, 'hasPayeDefault')}
-                        className={`px-2 py-0.5 rounded-md text-[9px] font-bold border transition-colors cursor-pointer ${rule.hasPayeDefault
+                        className={`px-2 py-0.5 rounded-md text-[9px] font-bold border transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${rule.hasPayeDefault
                           ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 border-rose-200/70'
                           : 'bg-zinc-200/60 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-500 border-zinc-300 dark:border-zinc-700'
                           }`}
-                        title="Toggle PAYE Tax"
+                        title={isReadOnly ? 'Editing rules is disabled while offline' : 'Toggle PAYE Tax'}
                       >
                         PAYE: {rule.hasPayeDefault ? 'YES' : 'NO'}
                       </button>
 
                       <button
                         type="button"
+                        disabled={isWriteDisabled}
                         onClick={() => handleToggleRule(rule.id, 'hasPensionDefault')}
-                        className={`px-2 py-0.5 rounded-md text-[9px] font-bold border transition-colors cursor-pointer ${rule.hasPensionDefault
+                        className={`px-2 py-0.5 rounded-md text-[9px] font-bold border transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${rule.hasPensionDefault
                           ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-400 border-indigo-200/70'
                           : 'bg-zinc-200/60 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-500 border-zinc-300 dark:border-zinc-700'
                           }`}
-                        title="Toggle Pension"
+                        title={isReadOnly ? 'Editing rules is disabled while offline' : 'Toggle Pension'}
                       >
                         PEN: {rule.hasPensionDefault ? 'YES' : 'NO'}
                       </button>
 
-                      {!isCoreType && (
+                      {!isCoreType && !isWriteDisabled && (
                         <button
                           type="button"
                           onClick={() => handleDeleteEmploymentRule(rule.id)}
@@ -1947,10 +1987,35 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
                           <span className="text-[9px] text-zinc-400 block truncate">
                             ₦{(Number(scheme.defaultAmount) || 0).toLocaleString()} default{scheme.description ? ` · ${scheme.description}` : ''}
                           </span>
+                          {(() => {
+                            const ruleTags = summarizeSchemeRules(scheme);
+                            if (ruleTags.length === 0) return null;
+                            return (
+                              <div className="flex items-center gap-1 flex-wrap mt-1">
+                                {ruleTags.slice(0, 3).map(tag => (
+                                  <span key={tag} className="text-[8px] font-medium px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/50">
+                                    {tag}
+                                  </span>
+                                ))}
+                                {ruleTags.length > 3 && (
+                                  <span className="text-[8px] text-zinc-400 font-mono">+{ruleTags.length - 3}</span>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
 
                         {!isWriteDisabled && (
                           <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setRulesModalScheme(scheme)}
+                              className="p-1.5 text-indigo-500 hover:text-indigo-700 dark:hover:text-indigo-300 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition cursor-pointer"
+                              title={`Configure rules for ${scheme.name}`}
+                              aria-label={`Configure rules for ${scheme.name}`}
+                            >
+                              <Sliders className="w-3.5 h-3.5" />
+                            </button>
                             {!scheme.isDefault && (
                               <button
                                 type="button"
@@ -1966,6 +2031,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
                               onClick={() => handleStartEditScheme(scheme)}
                               className="p-1 text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 rounded transition cursor-pointer"
                               title={`Edit ${scheme.name}`}
+                              aria-label={`Edit ${scheme.name}`}
                             >
                               <Edit2 className="w-3.5 h-3.5" />
                             </button>
@@ -1974,6 +2040,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
                               onClick={() => handleDeleteScheme(scheme)}
                               className="p-1 text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 rounded transition cursor-pointer"
                               title={`Delete ${scheme.name}`}
+                              aria-label={`Delete ${scheme.name}`}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -1991,15 +2058,17 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
           <div className="pt-1">
             <button
               type="button"
+              disabled={isWriteDisabled}
               onClick={handleResetTaxDefaults}
-              className="app-subtle-surface w-full h-10 rounded-xl bg-zinc-100 hover:opacity-85 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200/80 dark:border-zinc-700/80 text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer"
+              title={isReadOnly ? 'Resetting is disabled while offline' : isAuditor ? 'Auditor role has read-only access' : undefined}
+              className="app-subtle-surface w-full h-10 rounded-xl bg-zinc-100 hover:opacity-85 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200/80 dark:border-zinc-700/80 text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <RotateCcw className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
               <span>Reset to Statutory Defaults</span>
             </button>
           </div>
 
-        </div>
+        </fieldset>
       )}
 
       {/* ── TAB 3: Excel Integration & Sync ── */}
@@ -2338,7 +2407,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
 
       {/* ── TAB 4: Email Delivery Configuration ── */}
       {activeTab === 'email' && isAdmin && (
-        <div className="space-y-3 animate-in fade-in duration-150">
+        <fieldset disabled={isWriteDisabled} className="app-readonly-fieldset space-y-3 animate-in fade-in duration-150 border-0 p-0 m-0 min-w-0">
 
           {/* Unconfigured Alert Banner */}
           {!((emailForm.provider === 'smtp' && Boolean(emailForm.smtp.host && emailForm.smtp.user && emailForm.smtp.pass)) ||
@@ -2795,12 +2864,12 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
             </button>
           </div>
 
-        </div>
+        </fieldset>
       )}
 
       {/* ── TAB 4B: WhatsApp Dispatch Configuration ── */}
       {activeTab === 'whatsapp' && isAdmin && (
-        <div className="space-y-3 animate-in fade-in duration-150">
+        <fieldset disabled={isWriteDisabled} className="app-readonly-fieldset space-y-3 animate-in fade-in duration-150 border-0 p-0 m-0 min-w-0">
 
           {/* Main Activation Card */}
           <div className="app-surface-card bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 overflow-hidden shadow-xs divide-y divide-zinc-100 dark:divide-zinc-800/80">
@@ -3131,7 +3200,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
             </button>
           </div>
 
-        </div>
+        </fieldset>
       )}
 
       {/* ── Export Scope Modal ── */}
@@ -3164,14 +3233,6 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
                   <p className="text-[10px] text-zinc-400">{parsedData.length} Employee records detected</p>
                 </div>
               </div>
-
-              <button
-                type="button"
-                onClick={() => setIsImportModalOpen(false)}
-                className="w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
 
             {importErrors.length > 0 && (
@@ -3280,14 +3341,6 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
                   </h3>
                 </div>
               </div>
-
-              <button
-                type="button"
-                onClick={() => setIsResetModalOpen(false)}
-                className="w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
 
             <div className="space-y-2 text-xs">
@@ -3389,6 +3442,17 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* ── Scheme Rules & Remittance Sheet ── */}
+      <SchemeRulesModal
+        scheme={rulesModalScheme}
+        isReadOnly={isWriteDisabled}
+        onClose={() => setRulesModalScheme(null)}
+        onSave={(updated) => {
+          if (isWriteDisabled) return;
+          onSaveContributionScheme?.(updated);
+        }}
+      />
 
       {/* ── 5. Toast Notification ── */}
       {savedToast && (

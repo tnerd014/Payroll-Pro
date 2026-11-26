@@ -208,6 +208,7 @@ export const LogAbsenceModal: React.FC<LogAbsenceModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     if (!employeeId) {
       alert('Please select an employee.');
       return;
@@ -233,6 +234,7 @@ export const LogAbsenceModal: React.FC<LogAbsenceModalProps> = ({
   };
 
   const handleDelete = () => {
+    if (isReadOnly) return;
     if (!existingAbsence?.id || !onDeleteAbsence) return;
     if (confirm('Are you sure you want to remove this absence record? The employee will receive their full contractual salary.')) {
       onDeleteAbsence(existingAbsence.id);

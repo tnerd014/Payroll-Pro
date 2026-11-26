@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Building2, Upload, X, Check, Image as ImageIcon, Lock, KeyRound, Eye, EyeOff } from 'lucide-react';
+import { Building2, Upload, Check, Image as ImageIcon, Lock, KeyRound, Eye, EyeOff } from 'lucide-react';
 import { CompanyProfile, DEFAULT_SECURITY_QUESTIONS } from '../../types';
 
 interface CompanySettingsModalProps {
@@ -87,14 +87,12 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">Company Profile &amp; Payslip Branding</h3>
             </div>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer">
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Body */}
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden min-h-0">
           <div className="p-5 space-y-4 text-xs overflow-y-auto flex-1">
+          <fieldset disabled={isReadOnly} className="app-readonly-fieldset space-y-4 border-0 p-0 m-0 min-w-0">
           
           {/* Logo Section */}
           <div className="app-subtle-surface flex items-center gap-4 p-3 bg-slate-50 dark:bg-zinc-800/50 rounded-md border border-slate-200 dark:border-zinc-800/60">
@@ -317,6 +315,7 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
               </div>
             )}
           </div>
+          </fieldset>
           </div>
 
           {/* Always-Visible Fixed Footer */}
