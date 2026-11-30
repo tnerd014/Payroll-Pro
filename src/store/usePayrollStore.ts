@@ -3326,10 +3326,17 @@ export function usePayrollStore() {
         }
       });
 
-      return {
+      const nextState: AppState = {
         ...prev,
         employeeContributions: updated
       };
+      if (activeCompanyId) {
+        try {
+          localStorage.setItem(COMPANY_DATA_PREFIX + activeCompanyId, JSON.stringify(nextState));
+        } catch {}
+        saveCompanyDataToDb(activeCompanyId, nextState).catch(() => {});
+      }
+      return nextState;
     });
 
     if (newContributions.length > 0) {
@@ -3410,10 +3417,19 @@ export function usePayrollStore() {
     const emp = (state.employees || []).find(e => e.id === payoutData.employeeId);
     const empName = emp ? `${emp.firstName} ${emp.lastName}` : (payoutData.employeeId || 'Staff');
 
-    setState(prev => ({
-      ...prev,
-      contributionPayouts: [newPayout, ...(prev.contributionPayouts || [])]
-    }));
+    setState(prev => {
+      const nextState: AppState = {
+        ...prev,
+        contributionPayouts: [newPayout, ...(prev.contributionPayouts || [])]
+      };
+      if (activeCompanyId) {
+        try {
+          localStorage.setItem(COMPANY_DATA_PREFIX + activeCompanyId, JSON.stringify(nextState));
+        } catch {}
+        saveCompanyDataToDb(activeCompanyId, nextState).catch(() => {});
+      }
+      return nextState;
+    });
 
     logAuditEvent(
       activeCompanyId || '',

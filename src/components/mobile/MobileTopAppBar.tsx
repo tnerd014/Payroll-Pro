@@ -18,8 +18,7 @@ import {
   CalendarDays,
   Eye,
   EyeOff,
-  Download,
-  WifiOff
+  Download
 } from 'lucide-react';
 import { CompanyProfile, CompanyAccount, TeamMember, AppView } from '../../types';
 import { MONTHS } from '../../store/usePayrollStore';
@@ -70,10 +69,6 @@ export const MobileTopAppBar: React.FC<MobileTopAppBarProps> = ({
   isOffline = false,
 }) => {
   const [isCompanySheetOpen, setIsCompanySheetOpen] = useState(false);
-  const [isOfflineSheetOpen, setIsOfflineSheetOpen] = useState(false);
-  useEffect(() => {
-    if (!isOffline) setIsOfflineSheetOpen(false);
-  }, [isOffline]);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isPeriodPickerOpen, setIsPeriodPickerOpen] = useState(false);
   const [pickerYear, setPickerYear] = useState(selectedYear);
@@ -323,20 +318,9 @@ export const MobileTopAppBar: React.FC<MobileTopAppBarProps> = ({
                   </div>
 
                   {isOffline && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsUserMenuOpen(false);
-                        setIsOfflineSheetOpen(true);
-                      }}
-                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/60 text-amber-700 dark:text-amber-300 text-[11px] font-semibold cursor-pointer hover:opacity-90 transition"
-                    >
-                      <span className="flex items-center gap-1.5">
-                        <WifiOff className="w-3.5 h-3.5 shrink-0" />
-                        <span>Offline · View only</span>
-                      </span>
-                      <ChevronRight className="w-3 h-3 shrink-0 opacity-70" />
-                    </button>
+                    <p className="px-2.5 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                      Offline · View only
+                    </p>
                   )}
 
                   <div className="space-y-1">
@@ -578,35 +562,6 @@ export const MobileTopAppBar: React.FC<MobileTopAppBarProps> = ({
               <span>Home</span>
             </button>
           </div>
-        </div>
-      </MobileBottomSheet>
-
-      {/* ── Offline Status Sheet ── */}
-      <MobileBottomSheet
-        isOpen={isOfflineSheetOpen}
-        onClose={() => setIsOfflineSheetOpen(false)}
-        title="You're offline"
-        subtitle="View-only mode"
-      >
-        <div className="space-y-3 pb-2">
-          <div className="flex items-start gap-3 p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/50">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-              <WifiOff className="w-4 h-4" />
-            </div>
-            <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
-              The cloud server can't be reached. You can still view records, payslips and reports, but changes are paused to keep your data in sync.
-            </p>
-          </div>
-          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 px-1">
-            Editing turns back on automatically once your connection returns.
-          </p>
-          <button
-            type="button"
-            onClick={() => setIsOfflineSheetOpen(false)}
-            className="app-primary-btn w-full h-11 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold active:scale-[0.98] transition cursor-pointer"
-          >
-            Got it
-          </button>
         </div>
       </MobileBottomSheet>
     </>

@@ -1382,6 +1382,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         loans,
         contributions,
         payouts,
+        schemes,
         absences,
         snapshots,
       },
@@ -3455,8 +3456,22 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-3 text-xs text-zinc-500">
-                    Reporting Scope: <span className="font-semibold text-zinc-900 dark:text-zinc-100">{contribTimeframe === 'month' ? `${MONTHS.find(m => m.key === contribMonthKey)?.label} ${contribYear}` : contribTimeframe === 'year' ? `Full Year ${contribYear}` : 'All Historical Records'}</span> • Enrolled Staff: <span className="font-semibold font-mono">{allStaffContribData.rows.length}</span>
+                  <div className="mt-3 text-xs text-zinc-500 space-y-1">
+                    <div>
+                      Reporting Scope: <span className="font-semibold text-zinc-900 dark:text-zinc-100">{contribTimeframe === 'month' ? `${MONTHS.find(m => m.key === contribMonthKey)?.label} ${contribYear}` : contribTimeframe === 'year' ? `Full Year ${contribYear}` : 'All Historical Records'}</span> • Scheme: <span className="font-semibold text-zinc-900 dark:text-zinc-100">{contribSchemeFilter === 'ALL' ? 'All Schemes' : contribSchemeFilter}</span> • Enrolled Staff: <span className="font-semibold font-mono">{allStaffContribData.rows.length}</span>
+                    </div>
+                    {(() => {
+                      const activeSchemeObj = contribSchemeFilter !== 'ALL'
+                        ? (schemes || []).find(s => s.name.trim() === contribSchemeFilter)
+                        : undefined;
+                      if (!activeSchemeObj?.remittanceAccount?.accountNumber) return null;
+                      const ra = activeSchemeObj.remittanceAccount;
+                      return (
+                        <div className="text-[11px] text-zinc-600 dark:text-zinc-400">
+                          Remittance Account: <span className="font-semibold text-zinc-900 dark:text-zinc-100">{ra.bankName || 'Bank'}</span> • <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">{ra.accountNumber}</span>{ra.accountName ? ` (${ra.accountName})` : ''}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
@@ -3479,6 +3494,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                         <th className="p-2.5">Code</th>
                         <th className="p-2.5">Staff Name</th>
                         <th className="p-2.5">Department</th>
+                        <th className="p-2.5">Scheme</th>
                         <th className="p-2.5 text-right">Amount Deducted</th>
                         <th className="p-2.5 text-right">Fund Balance</th>
                       </tr>
@@ -3498,10 +3514,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                       ))
                     ) : (
                       allStaffContribData.rows.map((r: any) => (
-                        <tr key={r.emp.id}>
+                        <tr key={r.rowKey || `${r.emp.id}::${r.schemeName || 'default'}`}>
                           <td className="p-2.5 text-zinc-500">{r.emp.code}</td>
                           <td className="p-2.5 font-sans font-medium">{r.emp.firstName} {r.emp.lastName}</td>
                           <td className="p-2.5 font-sans text-zinc-500">{r.emp.department || 'GENERAL'}</td>
+                          <td className="p-2.5 font-sans text-zinc-600 dark:text-zinc-400">{r.schemeName || schemeNameFallback}</td>
                           <td className="p-2.5 text-right font-medium">{formatNaira(r.amount ?? r.totalYearContrib ?? r.totalContributed ?? 0)}</td>
                           <td className="p-2.5 text-right font-bold text-zinc-900 dark:text-zinc-100">{formatNaira(r.currentBalance || 0)}</td>
                         </tr>

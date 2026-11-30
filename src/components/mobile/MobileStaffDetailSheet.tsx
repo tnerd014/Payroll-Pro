@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import ReactDOM from 'react-dom';
 import { 
   Building2, 
@@ -14,17 +14,31 @@ import {
   AlertTriangle,
   BadgeCheck,
   UserCheck,
-  Calendar
+  Calendar,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { Employee } from '../../types';
-import { formatNaira } from '../../engine/payePensionEngine';
+import { formatNaira, getEmployeeGrossForPeriod } from '../../engine/payePensionEngine';
 import { formatDate } from '../../engine/dateUtils';
 import { MobileBottomSheet } from './MobileBottomSheet';
+
+const MONTHS = [
+  { key: 'jan', label: 'Jan' }, { key: 'feb', label: 'Feb' },
+  { key: 'mar', label: 'Mar' }, { key: 'apr', label: 'Apr' },
+  { key: 'may', label: 'May' }, { key: 'jun', label: 'Jun' },
+  { key: 'jul', label: 'Jul' }, { key: 'aug', label: 'Aug' },
+  { key: 'sep', label: 'Sep' }, { key: 'oct', label: 'Oct' },
+  { key: 'nov', label: 'Nov' }, { key: 'dec', label: 'Dec' },
+];
 
 interface MobileStaffDetailSheetProps {
   isOpen: boolean;
   onClose: () => void;
   employee: Employee | null;
+  currentMonth?: string;
+  currentYear?: number;
   onEdit: (emp: Employee) => void;
   onDelete?: (id: string) => void;
   isReadOnly?: boolean;
@@ -34,14 +48,46 @@ export const MobileStaffDetailSheet: React.FC<MobileStaffDetailSheetProps> = ({
   isOpen,
   onClose,
   employee,
+  currentMonth,
+  currentYear,
   onEdit,
   onDelete,
   isReadOnly = false,
 }) => {
+  const now = new Date();
+  const activeCycleYear = currentYear || now.getFullYear();
+  const activeCycleMonth = currentMonth || MONTHS[now.getMonth()].key;
+
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showMonthlyBreakdown, setShowMonthlyBreakdown] = useState(false);
+  const [selectedYear, setSelectedYear] = useState(activeCycleYear);
+
+  useEffect(() => {
+    setShowMonthlyBreakdown(false);
+    setSelectedYear(activeCycleYear);
+  }, [employee?.id, isOpen, activeCycleYear]);
+
+  const monthlyBreakdown = useMemo(() => {
+    if (!employee) return [];
+    return MONTHS.map(({ key, label }) => ({
+      key,
+      label,
+      gross: getEmployeeGrossForPeriod(employee, key, selectedYear),
+    }));
+  }, [employee, selectedYear]);
+
+  const annualTotal = useMemo(
+    () => monthlyBreakdown.reduce((sum, m) => sum + m.gross, 0),
+    [monthlyBreakdown]
+  );
 
   if (!employee) return null;
+
+  const activeCycleGross = getEmployeeGrossForPeriod(employee, activeCycleMonth, activeCycleYear);
+  const hasOverrides = Boolean(
+    employee.monthlySalaries && Object.keys(employee.monthlySalaries).length > 0
+  );
 
   const initials = `${employee.firstName?.charAt(0) || ''}${employee.lastName?.charAt(0) || ''}`.toUpperCase() || 'E';
   const isActive = employee.status === 'Active';
@@ -213,17 +259,116 @@ export const MobileStaffDetailSheet: React.FC<MobileStaffDetailSheetProps> = ({
           )}
         </div>
 
-        {/* ── 2. Prominent Minimalist Compensation Card ── */}
-        <div className="app-subtle-surface bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200/70 dark:border-zinc-800 rounded-2xl p-4 text-center space-y-1">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-            Monthly Gross Salary
-          </span>
-          <div className="text-2xl sm:text-3xl font-extrabold font-mono text-zinc-900 dark:text-zinc-50 tracking-tight">
-            {formatNaira(employee.monthlyGross)}
-          </div>
-          <div className="text-xs text-zinc-500 dark:text-zinc-400 font-mono pt-0.5">
-            Annual: {formatNaira(employee.monthlyGross * 12)} / year
-          </div>
+        {/* ── 2. Prominent Minimalist Compensation Card (Tap to Reveal 12-Month Breakdown) ── */}
+        <div className="app-subtle-surface bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200/70 dark:border-zinc-800 rounded-2xl overflow-hidden transition-all">
+          <button
+            type="button"
+            onClick={() => setShowMonthlyBreakdown(prev => !prev)}
+            aria-expanded={showMonthlyBreakdown}
+            className="w-full p-4 text-center space-y-1 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] active:scale-[0.99] transition cursor-pointer"
+          >
+            <div className="flex items-center justify-center gap-1.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Monthly Gross Salary
+              </span>
+              {hasOverrides && (
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" title="Custom monthly overrides active" />
+              )}
+            </div>
+            <div className="text-2xl sm:text-3xl font-extrabold font-mono text-zinc-900 dark:text-zinc-50 tracking-tight">
+              {formatNaira(activeCycleGross)}
+            </div>
+            <div className="text-xs text-zinc-500 dark:text-zinc-400 font-mono pt-0.5">
+              Annual ({selectedYear}): {formatNaira(annualTotal)} / year
+            </div>
+            <div className="inline-flex items-center justify-center gap-1 pt-1.5 text-[10px] font-semibold text-zinc-500 dark:text-zinc-400">
+              <span>{showMonthlyBreakdown ? 'Hide 12-month breakdown' : 'Tap to view 12-month breakdown'}</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showMonthlyBreakdown ? 'rotate-180' : ''}`} />
+            </div>
+          </button>
+
+          {showMonthlyBreakdown && (
+            <div className="border-t border-zinc-200/70 dark:border-zinc-800 px-3.5 py-3 space-y-2.5 animate-in fade-in slide-in-from-top-1 duration-150">
+              {/* Year Switcher Header */}
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
+                  <Calendar className="w-3 h-3" />
+                  <span>{selectedYear} Monthly Breakdown</span>
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedYear(y => y - 1)}
+                    className="app-surface-card w-6 h-6 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 flex items-center justify-center text-zinc-600 dark:text-zinc-300 cursor-pointer active:scale-95"
+                    aria-label="Previous year"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="font-mono text-[11px] font-bold px-1.5 text-zinc-800 dark:text-zinc-200">
+                    {selectedYear}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedYear(y => y + 1)}
+                    className="app-surface-card w-6 h-6 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 flex items-center justify-center text-zinc-600 dark:text-zinc-300 cursor-pointer active:scale-95"
+                    aria-label="Next year"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* 12-Month Grid (3 columns × 4 rows) */}
+              <div className="grid grid-cols-3 gap-1.5">
+                {monthlyBreakdown.map(({ key, label, gross }) => {
+                  const isCurrentMonth = key === activeCycleMonth && selectedYear === activeCycleYear;
+                  const isOverridden =
+                    employee.monthlySalaries?.[`${selectedYear}-${key}`] !== undefined &&
+                    employee.monthlySalaries[`${selectedYear}-${key}`] !== employee.monthlyGross;
+
+                  return (
+                    <div
+                      key={key}
+                      className={`p-2 rounded-xl border transition-all flex flex-col justify-between ${
+                        isCurrentMonth
+                          ? 'app-active-tab bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100 shadow-xs'
+                          : isOverridden
+                          ? 'bg-amber-50/70 dark:bg-amber-950/25 border-amber-300 dark:border-amber-800 text-zinc-900 dark:text-zinc-100'
+                          : 'app-surface-card bg-white dark:bg-[#121215] border-zinc-200/70 dark:border-zinc-800/80 text-zinc-900 dark:text-zinc-100'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-0.5">
+                        <span className={`text-[9px] font-bold uppercase tracking-wider ${
+                          isCurrentMonth ? 'text-current opacity-80' : 'text-zinc-500 dark:text-zinc-400'
+                        }`}>
+                          {label}
+                        </span>
+                        {isCurrentMonth ? (
+                          <span className="text-[7px] font-bold uppercase px-1 py-0.2 rounded bg-emerald-500 text-white tracking-wide">
+                            Now
+                          </span>
+                        ) : isOverridden ? (
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500" title="Custom monthly override" />
+                        ) : null}
+                      </div>
+                      <div className={`text-[10px] font-mono font-bold leading-tight truncate ${
+                        isCurrentMonth ? 'text-current' : 'text-zinc-800 dark:text-zinc-200'
+                      }`}>
+                        {formatNaira(gross)}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {hasOverrides && (
+                <div className="flex items-center justify-end gap-1.5 text-[10px] text-amber-600 dark:text-amber-400 font-medium">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                  <span>Custom monthly overrides active</span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* ── 3. Direct Transfer & Bank Details (Clean List Rows) ── */}

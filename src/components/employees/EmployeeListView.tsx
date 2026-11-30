@@ -678,7 +678,7 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDept, setSelectedDept] = useState('ALL');
   const [selectedType, setSelectedType] = useState('ALL');
-  const [selectedStatus, setSelectedStatus] = useState<'ALL' | 'Active' | 'Inactive'>('ALL');
+  const [selectedStatus, setSelectedStatus] = useState<'Active' | 'Inactive'>('Active');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalTab, setModalTab] = useState<'quick' | 'standard'>('quick');
   const [editingEmp, setEditingEmp] = useState<Employee | null>(null);
@@ -818,6 +818,8 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
   }, [activeMenuEmpId]);
 
   const safeEmployees = useMemo(() => Array.isArray(employees) ? employees.filter(Boolean) : [], [employees]);
+  const activeCount = useMemo(() => safeEmployees.filter(e => (e.status || 'Active') === 'Active').length, [safeEmployees]);
+  const inactiveCount = useMemo(() => safeEmployees.filter(e => e.status === 'Inactive').length, [safeEmployees]);
   const departments = ['ALL', ...Array.from(new Set([...configuredDepartments, ...safeEmployees.map(e => e.department)].filter(Boolean)))];
   const employmentTypes = ['ALL', 'Full-Time', 'Part-Time', 'Contract', 'Intern / NYSC'];
 
@@ -836,7 +838,7 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
     
     const matchesDept = selectedDept === 'ALL' || emp.department === selectedDept;
     const matchesType = selectedType === 'ALL' || (emp.employmentType || 'Full-Time') === selectedType;
-    const matchesStatus = selectedStatus === 'ALL' || (emp.status || 'Active') === selectedStatus;
+    const matchesStatus = (emp.status || 'Active') === selectedStatus;
     return matchesSearch && matchesDept && matchesType && matchesStatus;
   });
 
@@ -948,11 +950,54 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
       {/* Header */}
       <div className="pt-3.5 pb-3 border-b border-zinc-200 dark:border-zinc-800">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-          <div>
+          <div className="flex items-center gap-4 flex-wrap">
             <h1 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
               Employee Directory
             </h1>
-            
+
+            {/* Active / Inactive Tabs */}
+            <div
+              role="tablist"
+              aria-label="Employee Status"
+              className="app-subtle-surface inline-flex items-center gap-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-0.5 rounded-lg"
+            >
+              {(['Active', 'Inactive'] as const).map((status) => {
+                const isTabActive = selectedStatus === status;
+                const count = status === 'Active' ? activeCount : inactiveCount;
+                return (
+                  <button
+                    key={status}
+                    type="button"
+                    role="tab"
+                    aria-selected={isTabActive}
+                    onClick={() => setSelectedStatus(status)}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
+                      isTabActive
+                        ? 'app-active-tab bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-2xs font-semibold'
+                        : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        status === 'Active'
+                          ? isTabActive ? 'bg-emerald-400' : 'bg-emerald-500'
+                          : isTabActive ? 'bg-current opacity-70' : 'bg-zinc-400'
+                      }`}
+                    />
+                    <span>{status}</span>
+                    <span
+                      className={`text-[10px] font-mono px-1.5 py-0.2 rounded ${
+                        isTabActive
+                          ? 'bg-black/15 dark:bg-white/15 text-current'
+                          : 'bg-zinc-200/70 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -1043,19 +1088,6 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
               {employmentTypes.map(t => (
                 <option key={t} value={t} className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">{t === 'ALL' ? 'All Employment Types' : t}</option>
               ))}
-            </select>
-          </div>
-
-          <div className="app-subtle-surface flex items-center gap-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2.5 py-1.5">
-            <select
-              value={selectedStatus}
-              onChange={e => setSelectedStatus(e.target.value as 'ALL' | 'Active' | 'Inactive')}
-              className="bg-transparent text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none cursor-pointer font-medium"
-              title="Filter by Status"
-            >
-              <option value="ALL" className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">All Statuses</option>
-              <option value="Active" className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">Active</option>
-              <option value="Inactive" className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">Inactive</option>
             </select>
           </div>
 
@@ -1172,7 +1204,7 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
               {filteredEmployees.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-10 text-center text-zinc-400 text-xs">
-                    No employees found matching the filters.
+                    No {selectedStatus.toLowerCase()} employees found matching the filters.
                   </td>
                 </tr>
               ) : (

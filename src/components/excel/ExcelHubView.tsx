@@ -36,6 +36,7 @@ interface ExcelHubViewProps {
   loans?: EmployeeLoan[];
   contributions?: EmployeeContribution[];
   payouts?: ContributionPayout[];
+  schemes?: import('../../types').ContributionScheme[];
   absences?: EmployeeAbsenceRecord[];
   snapshots?: PayrollSnapshot[];
   company?: CompanyProfile;
@@ -54,6 +55,7 @@ export const ExcelHubView: React.FC<ExcelHubViewProps> = ({
   loans = [],
   contributions = [],
   payouts = [],
+  schemes = [],
   absences = [],
   snapshots = [],
   company,
@@ -85,7 +87,7 @@ export const ExcelHubView: React.FC<ExcelHubViewProps> = ({
         targetYear,
         activeSnapshot,
         company,
-        { ...options, loans, contributions, payouts, absences, snapshots },
+        { ...options, loans, contributions, payouts, schemes, absences, snapshots },
         loans
       );
       setDownloadSuccess(true);
@@ -106,7 +108,7 @@ export const ExcelHubView: React.FC<ExcelHubViewProps> = ({
         year,
         activeSnapshot,
         company,
-        { scope: 'current-month', includeFormulas: true, loans, contributions, payouts, absences, snapshots },
+        { scope: 'current-month', includeFormulas: true, loans, contributions, payouts, schemes, absences, snapshots },
         loans
       );
       setDownloadSuccess(true);

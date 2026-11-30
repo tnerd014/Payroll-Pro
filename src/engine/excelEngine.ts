@@ -1,9 +1,9 @@
 import XLSX from 'xlsx-js-style';
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
-import { 
-  Employee, 
-  CalculatedPayrollItem, 
-  PayrollVariables, 
+import {
+  Employee,
+  CalculatedPayrollItem,
+  PayrollVariables,
   PayeTaxVariables,
   PayrollSnapshot,
   CompanyProfile,
@@ -11,25 +11,26 @@ import {
   EmployeeAbsenceRecord,
   EmployeeContribution,
   ContributionPayout,
+  ContributionScheme,
   AbsenceType
 } from '../types';
-import { 
-  calculatePayrollItem, 
-  formatNaira, 
-  getEmployeeGrossForPeriod, 
-  DEFAULT_PAYE_VARIABLES, 
+import {
+  calculatePayrollItem,
+  formatNaira,
+  getEmployeeGrossForPeriod,
+  DEFAULT_PAYE_VARIABLES,
   isEmployeeActiveForPeriod,
-  getScheduleWorkdays 
+  getScheduleWorkdays
 } from './payePensionEngine';
 import { MONTHS, normalizeMonthKey } from '../store/usePayrollStore';
 
 export type ExportScope = 'current-month' | 'full-year' | 'all-history';
 
-export type ExportInformationScope = 
-  | 'all' 
-  | 'payroll-register' 
-  | 'bank-schedule' 
-  | 'statutory-remittance' 
+export type ExportInformationScope =
+  | 'all'
+  | 'payroll-register'
+  | 'bank-schedule'
+  | 'statutory-remittance'
   | 'loans-schedule'
   | 'contributions-schedule'
   | 'absences-log'
@@ -47,6 +48,7 @@ export interface ExportOptions {
   loans?: EmployeeLoan[];
   contributions?: EmployeeContribution[];
   payouts?: ContributionPayout[];
+  schemes?: ContributionScheme[];
   absences?: EmployeeAbsenceRecord[];
   snapshots?: PayrollSnapshot[];
 }
@@ -295,8 +297,8 @@ function styleWorksheetCorporate(ws: XLSX.WorkSheet): XLSX.WorkSheet {
     for (let c = 0; c <= maxCol; c++) {
       const hText = String(ws[XLSX.utils.encode_cell({ r: firstHeaderRow, c })]?.v || '').trim().toLowerCase();
       if (
-        hText.includes('full name') || 
-        hText.includes('account name') || 
+        hText.includes('full name') ||
+        hText.includes('account name') ||
         hText.includes('employee name') ||
         hText.includes('taxpayer name') ||
         hText === 'last name' ||
@@ -351,6 +353,7 @@ export function exportPayrollProToExcel(
   const effectiveLoans = options.loans || loans || [];
   const effectiveContributions = options.contributions || [];
   const effectivePayouts = options.payouts || [];
+  const effectiveSchemes = options.schemes || [];
   const effectiveAbsences = options.absences || [];
   const effectiveSnapshots = options.snapshots || [];
 
@@ -521,7 +524,19 @@ export function exportPayrollProToExcel(
     includeFormulas
   );
 
-  // 6B. STAFF WELFARE & CONTRIBUTIONS TAB
+  // 6B. STAFF WELFARE & CONTRIBUTIONS TAB + SOURCE DATABASE TAB
+  const contribDataPack = createContributionsDataSheet(
+    filteredEmployees,
+    filteredItems,
+    effectiveCompany,
+    filteredContributions,
+    filteredPayouts,
+    effectiveSchemes,
+    targetMonthKey,
+    targetYear,
+    scope
+  );
+
   const wsWelfare = createWelfareContributionsSheet(
     filteredItems,
     filteredEmployees,
@@ -533,7 +548,9 @@ export function exportPayrollProToExcel(
     targetMonthKey,
     targetYear,
     scope,
-    filteredPayouts
+    filteredPayouts,
+    effectiveSchemes,
+    contribDataPack
   );
 
   // 6C. STAFF ABSENCE & ATTENDANCE LOG TAB
@@ -571,6 +588,9 @@ export function exportPayrollProToExcel(
     XLSX.utils.book_append_sheet(wb, wsPension, 'Pension_Remittance');
     XLSX.utils.book_append_sheet(wb, wsLoans, 'Loans_Schedule');
     XLSX.utils.book_append_sheet(wb, wsWelfare, 'Welfare_Contributions');
+    if (includeFormulas) {
+      XLSX.utils.book_append_sheet(wb, contribDataPack.ws, 'Contributions_Data');
+    }
     XLSX.utils.book_append_sheet(wb, wsAbsences, 'Absence_Log');
     XLSX.utils.book_append_sheet(wb, wsAnnual, `Annual_Matrix_${targetYear}`.slice(0, 31));
     XLSX.utils.book_append_sheet(wb, wsStaff, 'Staff_Database');
@@ -580,6 +600,9 @@ export function exportPayrollProToExcel(
     XLSX.utils.book_append_sheet(wb, wsMaster, 'Payroll_Register');
     XLSX.utils.book_append_sheet(wb, wsLoans, 'Loans_Schedule');
     XLSX.utils.book_append_sheet(wb, wsWelfare, 'Welfare_Contributions');
+    if (includeFormulas) {
+      XLSX.utils.book_append_sheet(wb, contribDataPack.ws, 'Contributions_Data');
+    }
     XLSX.utils.book_append_sheet(wb, wsAbsences, 'Absence_Log');
     XLSX.utils.book_append_sheet(wb, wsAnnual, `Annual_Matrix_${targetYear}`.slice(0, 31));
     XLSX.utils.book_append_sheet(wb, wsVariables, 'Variables');
@@ -589,6 +612,9 @@ export function exportPayrollProToExcel(
     XLSX.utils.book_append_sheet(wb, wsVariables, 'Variables');
   } else if (infoScope === 'contributions-schedule') {
     XLSX.utils.book_append_sheet(wb, wsWelfare, 'Welfare_Contributions');
+    if (includeFormulas) {
+      XLSX.utils.book_append_sheet(wb, contribDataPack.ws, 'Contributions_Data');
+    }
     XLSX.utils.book_append_sheet(wb, wsMaster, 'Payroll_Register');
     XLSX.utils.book_append_sheet(wb, wsVariables, 'Variables');
   } else if (infoScope === 'loans-schedule') {
@@ -725,7 +751,8 @@ function applyFreezePanesToWorkbook(wb: XLSX.WorkBook): Uint8Array {
     const ws = wb.Sheets[sheetName];
     if (!ws) continue;
     const freeze = (ws as any)['!freezePane'];
-    if (!freeze || (!freeze.xSplit && !freeze.ySplit)) continue;
+    const dataValidations = (ws as any)['!dataValidations'] as Array<{ sqref: string; formula1: string }> | undefined;
+    if ((!freeze || (!freeze.xSplit && !freeze.ySplit)) && (!dataValidations || dataValidations.length === 0)) continue;
 
     const relId = sheetNameToRelId.get(sheetName);
     if (!relId) continue;
@@ -736,24 +763,50 @@ function applyFreezePanesToWorkbook(wb: XLSX.WorkBook): Uint8Array {
     if (!unzipped[xmlPath]) continue;
 
     let xml = strFromU8(unzipped[xmlPath]);
-    const { xSplit = 0, ySplit = 0, topLeftCell = 'A1' } = freeze;
+    let modified = false;
 
-    let paneXml = '';
-    let selectionXml = '';
-    if (xSplit > 0 && ySplit > 0) {
-      paneXml = `<pane xSplit="${xSplit}" ySplit="${ySplit}" topLeftCell="${topLeftCell}" activePane="bottomRight" state="frozen"/>`;
-      selectionXml = `<selection pane="bottomRight" activeCell="${topLeftCell}" sqref="${topLeftCell}"/>`;
-    } else if (xSplit > 0) {
-      paneXml = `<pane xSplit="${xSplit}" topLeftCell="${topLeftCell}" activePane="topRight" state="frozen"/>`;
-      selectionXml = `<selection pane="topRight" activeCell="${topLeftCell}" sqref="${topLeftCell}"/>`;
-    } else if (ySplit > 0) {
-      paneXml = `<pane ySplit="${ySplit}" topLeftCell="${topLeftCell}" activePane="bottomLeft" state="frozen"/>`;
-      selectionXml = `<selection pane="bottomLeft" activeCell="${topLeftCell}" sqref="${topLeftCell}"/>`;
+    if (freeze && (freeze.xSplit > 0 || freeze.ySplit > 0)) {
+      const { xSplit = 0, ySplit = 0, topLeftCell = 'A1' } = freeze;
+
+      let paneXml = '';
+      let selectionXml = '';
+      if (xSplit > 0 && ySplit > 0) {
+        paneXml = `<pane xSplit="${xSplit}" ySplit="${ySplit}" topLeftCell="${topLeftCell}" activePane="bottomRight" state="frozen"/>`;
+        selectionXml = `<selection pane="bottomRight" activeCell="${topLeftCell}" sqref="${topLeftCell}"/>`;
+      } else if (xSplit > 0) {
+        paneXml = `<pane xSplit="${xSplit}" topLeftCell="${topLeftCell}" activePane="topRight" state="frozen"/>`;
+        selectionXml = `<selection pane="topRight" activeCell="${topLeftCell}" sqref="${topLeftCell}"/>`;
+      } else if (ySplit > 0) {
+        paneXml = `<pane ySplit="${ySplit}" topLeftCell="${topLeftCell}" activePane="bottomLeft" state="frozen"/>`;
+        selectionXml = `<selection pane="bottomLeft" activeCell="${topLeftCell}" sqref="${topLeftCell}"/>`;
+      }
+
+      if (paneXml) {
+        const newSheetView = `<sheetView workbookViewId="0">${paneXml}${selectionXml}</sheetView>`;
+        xml = xml.replace(/<sheetView\b[^>]*?(?:\/>|>([\s\S]*?)<\/sheetView>)/, newSheetView);
+        modified = true;
+      }
     }
 
-    if (paneXml) {
-      const newSheetView = `<sheetView workbookViewId="0">${paneXml}${selectionXml}</sheetView>`;
-      xml = xml.replace(/<sheetView\b[^>]*?(?:\/>|>([\s\S]*?)<\/sheetView>)/, newSheetView);
+    if (dataValidations && dataValidations.length > 0 && !xml.includes('<dataValidations')) {
+      const escXml = (s: string) =>
+        s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const dvItems = dataValidations
+        .map(
+          dv =>
+            `<dataValidation type="list" allowBlank="0" showInputMessage="1" showErrorMessage="1" sqref="${escXml(dv.sqref)}"><formula1>${escXml(dv.formula1)}</formula1></dataValidation>`
+        )
+        .join('');
+      const dvBlock = `<dataValidations count="${dataValidations.length}">${dvItems}</dataValidations>`;
+      const insertTargets = ['<hyperlinks', '<printOptions', '<pageMargins', '<pageSetup', '<headerFooter', '<ignoredErrors', '</worksheet>'];
+      const targetTag = insertTargets.find(tag => xml.includes(tag));
+      if (targetTag) {
+        xml = xml.replace(targetTag, `${dvBlock}${targetTag}`);
+      }
+      modified = true;
+    }
+
+    if (modified) {
       unzipped[xmlPath] = strToU8(xml);
     }
   }
@@ -1392,8 +1445,8 @@ function createExecutiveSummarySheet(
     const tPension = tItems.reduce((s, i) => s + i.employeePension, 0);
     const tStat = tPaye + tPension;
     const tInternal = tItems.reduce((s, i) => s + (Number(i.loanDeduction) || 0) + (Number(i.contributionDeduction) || 0), 0);
-    const policy = type === 'Full-Time' 
-      ? 'Standard Statutory Withholding (PAYE + 8% Pension) & Internal Schemes' 
+    const policy = type === 'Full-Time'
+      ? 'Standard Statutory Withholding (PAYE + 8% Pension) & Internal Schemes'
       : 'Contractual Gross Remittance / Exempt from Payroll Deductions';
 
     if (includeFormulas && items.length > 0) {
@@ -1961,15 +2014,370 @@ function createLoansScheduleSheet(
   return styleWorksheetCorporate(ws);
 }
 
+interface ContributionsDataPack {
+  ws: XLSX.WorkSheet;
+  dataEndRow: number;
+  schemeEndRow: number;
+  schemeNames: string[];
+}
+
+const SHORT_MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function parseContribPeriod(periodKey?: string): { year: number; monthKey: string; monthIdx: number } {
+  if (!periodKey) return { year: 0, monthKey: '', monthIdx: -1 };
+  const parts = String(periodKey).trim().split('-');
+  const y = parseInt(parts[0], 10) || 0;
+  const mKey = normalizeMonthKey(parts[1] || '');
+  const mIdx = MONTHS.findIndex(mo => mo.key.toLowerCase() === mKey.toLowerCase());
+  return { year: y, monthKey: mKey, monthIdx: mIdx };
+}
+
+function parsePayoutPeriod(dateStr?: string): { year: number; monthKey: string; monthIdx: number } {
+  if (!dateStr) return { year: 0, monthKey: '', monthIdx: -1 };
+  const str = String(dateStr).trim();
+  const parts = str.split(/[-/]/);
+  if (parts.length >= 2) {
+    const y = parseInt(parts[0], 10);
+    const mNum = parseInt(parts[1], 10);
+    if (!isNaN(y) && !isNaN(mNum) && mNum >= 1 && mNum <= 12) {
+      const mIdx = mNum - 1;
+      const mKey = MONTHS[mIdx]?.key || '';
+      return { year: y, monthKey: mKey, monthIdx: mIdx };
+    }
+  }
+  const d = new Date(str);
+  if (!isNaN(d.getTime())) {
+    const y = d.getFullYear();
+    const mIdx = d.getMonth();
+    const mKey = MONTHS[mIdx]?.key || '';
+    return { year: y, monthKey: mKey, monthIdx: mIdx };
+  }
+  return { year: 0, monthKey: '', monthIdx: -1 };
+}
+
+/**
+ * 6B-DATA. CONTRIBUTIONS & PAYOUTS SOURCE DATABASE TAB
+ * Flat, normalized transaction ledger + scheme remittance directory used to power
+ * the interactive Scheme dropdown & SUMIFS formulas on Welfare_Contributions.
+ */
+function createContributionsDataSheet(
+  employees: Employee[],
+  items: CalculatedPayrollItem[],
+  company: CompanyProfile,
+  contributions: EmployeeContribution[] = [],
+  payouts: ContributionPayout[] = [],
+  schemes: ContributionScheme[] = [],
+  targetMonthKey: string = 'oct',
+  targetYear: number = 2026,
+  scope: ExportScope = 'current-month'
+): ContributionsDataPack {
+  const empMap = new Map(employees.map(e => [e.id, e]));
+  const itemMap = new Map(items.map(i => [i.employeeId, i]));
+  const normTargetMonth = normalizeMonthKey(targetMonthKey);
+  const targetMonthIdx = MONTHS.findIndex(m => m.key.toLowerCase() === normTargetMonth.toLowerCase());
+  const effectiveTargetMonthIdx = targetMonthIdx >= 0 ? targetMonthIdx : 9;
+
+  interface FlatTxRow {
+    recordType: 'Contribution' | 'Payout';
+    periodKey: string;
+    year: number;
+    monthIdx: number;
+    monthShort: string;
+    code: string;
+    fullName: string;
+    department: string;
+    schemeName: string;
+    amount: number;
+    notes: string;
+  }
+
+  const rows: FlatTxRow[] = [];
+  const schemeMap = new Map<string, { name: string; bankName: string; accountNumber: string; accountName: string }>();
+
+  const registerScheme = (name: string, bankName?: string, accountNumber?: string, accountName?: string) => {
+    const clean = (name || 'Staff Welfare Fund').trim() || 'Staff Welfare Fund';
+    const key = clean.toLowerCase();
+    const existing = schemeMap.get(key);
+    if (!existing) {
+      schemeMap.set(key, {
+        name: clean,
+        bankName: bankName?.trim() || 'Not Configured',
+        accountNumber: accountNumber?.trim() || '-',
+        accountName: accountName?.trim() || '-',
+      });
+    } else if (!existing.accountNumber || existing.accountNumber === '-') {
+      if (accountNumber?.trim()) {
+        existing.bankName = bankName?.trim() || existing.bankName;
+        existing.accountNumber = accountNumber.trim();
+        existing.accountName = accountName?.trim() || existing.accountName;
+      }
+    }
+  };
+
+  for (const s of schemes) {
+    if (s?.name?.trim()) {
+      registerScheme(
+        s.name,
+        s.remittanceAccount?.bankName,
+        s.remittanceAccount?.accountNumber,
+        s.remittanceAccount?.accountName
+      );
+    }
+  }
+
+  const priorNetByPair = new Map<string, { employeeId: string; schemeName: string; net: number }>();
+  const addPriorNet = (empId: string, schemeName: string, delta: number) => {
+    const key = `${empId}::${schemeName.toLowerCase()}`;
+    const cur = priorNetByPair.get(key) || { employeeId: empId, schemeName, net: 0 };
+    cur.net += delta;
+    priorNetByPair.set(key, cur);
+  };
+
+  const contribLoggedForTargetEmp = new Set<string>();
+  for (const c of contributions) {
+    if (!c || !c.employeeId) continue;
+    const amt = Number(c.amount) || 0;
+    if (amt <= 0) continue;
+    const emp = empMap.get(c.employeeId);
+    const item = itemMap.get(c.employeeId);
+    const { year: cYear, monthKey: cMonthKey, monthIdx: cMonthIdx } = parseContribPeriod(c.periodKey);
+    const schemeName = (c.schemeName || 'Staff Welfare Fund').trim() || 'Staff Welfare Fund';
+    registerScheme(schemeName);
+
+    if (cYear === targetYear && cMonthKey === normTargetMonth) {
+      contribLoggedForTargetEmp.add(c.employeeId);
+    }
+
+    if (scope !== 'all-history' && cYear > 0 && cYear < targetYear) {
+      addPriorNet(c.employeeId, schemeName, amt);
+      continue;
+    }
+
+    rows.push({
+      recordType: 'Contribution',
+      periodKey: c.periodKey || `${cYear}-${cMonthKey}`,
+      year: cYear || targetYear,
+      monthIdx: cMonthIdx >= 0 ? cMonthIdx : 0,
+      monthShort: SHORT_MONTH_LABELS[cMonthIdx >= 0 ? cMonthIdx : 0],
+      code: emp?.code || item?.employeeCode || 'STAFF',
+      fullName: emp ? `${emp.firstName} ${emp.lastName}` : (item?.fullName || 'Staff Member'),
+      department: emp?.department || item?.department || 'General',
+      schemeName,
+      amount: amt,
+      notes: c.notes || '',
+    });
+  }
+
+  // Sync any payroll items with contributionDeduction not yet in contributions array
+  for (const item of items) {
+    const cDed = Number(item.contributionDeduction) || 0;
+    if (cDed <= 0 || contribLoggedForTargetEmp.has(item.employeeId)) continue;
+    const emp = empMap.get(item.employeeId);
+    const details = Array.isArray(item.contributionDetails) && item.contributionDetails.length > 0
+      ? item.contributionDetails
+      : [{ schemeName: 'Staff Welfare Fund', amount: cDed }];
+
+    for (const d of details) {
+      const amt = Number(d.amount) || 0;
+      if (amt <= 0) continue;
+      const schemeName = (d.schemeName || 'Staff Welfare Fund').trim() || 'Staff Welfare Fund';
+      registerScheme(schemeName);
+      rows.push({
+        recordType: 'Contribution',
+        periodKey: `${targetYear}-${normTargetMonth}`,
+        year: targetYear,
+        monthIdx: effectiveTargetMonthIdx,
+        monthShort: SHORT_MONTH_LABELS[effectiveTargetMonthIdx],
+        code: emp?.code || item.employeeCode || 'STAFF',
+        fullName: emp ? `${emp.firstName} ${emp.lastName}` : (item.fullName || 'Staff Member'),
+        department: emp?.department || item?.department || 'General',
+        schemeName,
+        amount: amt,
+        notes: 'Payroll Deduction',
+      });
+    }
+  }
+
+  for (const p of payouts) {
+    if (!p || !p.employeeId) continue;
+    const amt = Number(p.amount) || 0;
+    if (amt <= 0) continue;
+    const emp = empMap.get(p.employeeId);
+    const item = itemMap.get(p.employeeId);
+    const { year: pYear, monthIdx: pMonthIdx } = parsePayoutPeriod(p.payoutDate);
+    const schemeName = (p.schemeName || 'Staff Welfare Fund').trim() || 'Staff Welfare Fund';
+    registerScheme(schemeName);
+
+    if (scope !== 'all-history' && pYear > 0 && pYear < targetYear) {
+      addPriorNet(p.employeeId, schemeName, -amt);
+      continue;
+    }
+
+    rows.push({
+      recordType: 'Payout',
+      periodKey: p.payoutDate || '',
+      year: pYear || targetYear,
+      monthIdx: pMonthIdx >= 0 ? pMonthIdx : 0,
+      monthShort: SHORT_MONTH_LABELS[pMonthIdx >= 0 ? pMonthIdx : 0],
+      code: emp?.code || item?.employeeCode || 'STAFF',
+      fullName: emp ? `${emp.firstName} ${emp.lastName}` : (item?.fullName || 'Staff Member'),
+      department: emp?.department || item?.department || 'General',
+      schemeName,
+      amount: amt,
+      notes: p.reason ? p.reason.replace(/_/g, ' ') : (p.notes || 'Payout'),
+    });
+  }
+
+  if (scope !== 'all-history') {
+    for (const entry of priorNetByPair.values()) {
+      if (Math.abs(entry.net) < 0.01) continue;
+      const emp = empMap.get(entry.employeeId);
+      const item = itemMap.get(entry.employeeId);
+      rows.push({
+        recordType: entry.net >= 0 ? 'Contribution' : 'Payout',
+        periodKey: `Prior (<${targetYear})`,
+        year: targetYear - 1,
+        monthIdx: 0,
+        monthShort: 'Carryover',
+        code: emp?.code || item?.employeeCode || 'STAFF',
+        fullName: emp ? `${emp.firstName} ${emp.lastName}` : (item?.fullName || 'Staff Member'),
+        department: emp?.department || item?.department || 'General',
+        schemeName: entry.schemeName,
+        amount: Math.abs(entry.net),
+        notes: `Opening Balance Carried Over from Prior Years`,
+      });
+    }
+  }
+
+  if (schemeMap.size === 0) {
+    registerScheme('Staff Welfare Fund');
+  }
+
+  rows.sort((a, b) => {
+    if (a.year !== b.year) return a.year - b.year;
+    if (a.monthIdx !== b.monthIdx) return a.monthIdx - b.monthIdx;
+    if (a.code !== b.code) return a.code.localeCompare(b.code);
+    return a.schemeName.localeCompare(b.schemeName);
+  });
+
+  const schemeList = Array.from(schemeMap.values());
+  const aoa: any[][] = [];
+  aoa.push([company.name.toUpperCase()]);
+  aoa.push([
+    scope === 'all-history'
+      ? 'CONTRIBUTIONS & PAYOUTS SOURCE DATABASE (ALL HISTORICAL RECORDS)'
+      : `CONTRIBUTIONS & PAYOUTS SOURCE DATABASE - ${targetYear} (WITH PRIOR-YEAR CARRYOVER)`,
+  ]);
+  aoa.push(['Normalized Transaction Ledger & Scheme Remittance Directory  |  Currency: NGN (₦)']);
+  aoa.push([]);
+
+  // Row 5: Left = Transaction Table (A:J), Col K = Spacer, Right = Scheme Directory (L:O)
+  aoa.push([
+    'Record Type',
+    'Period / Date',
+    'Year',
+    'Month',
+    'Staff Code',
+    'Employee Name',
+    'Department',
+    'Scheme',
+    'Amount (₦)',
+    'Notes / Reason',
+    '',
+    'Scheme Filter',
+    'Remittance Bank',
+    'Account Number',
+    'Account Name',
+  ]);
+
+  const txRows = rows.length > 0
+    ? rows
+    : [{
+      recordType: 'Contribution' as const,
+      periodKey: `${targetYear}-${normTargetMonth}`,
+      year: targetYear,
+      monthIdx: effectiveTargetMonthIdx,
+      monthShort: SHORT_MONTH_LABELS[effectiveTargetMonthIdx],
+      code: '-',
+      fullName: 'No Records Yet',
+      department: '-',
+      schemeName: schemeList[0].name,
+      amount: 0,
+      notes: 'Placeholder',
+    }];
+
+  const schemeDirectoryRows = [
+    { name: 'All Schemes', bankName: 'Multiple / Select a Scheme', accountNumber: '-', accountName: '-' },
+    ...schemeList,
+  ];
+
+  const totalBodyRows = Math.max(txRows.length, schemeDirectoryRows.length);
+  for (let i = 0; i < totalBodyRows; i++) {
+    const tx = txRows[i];
+    const sd = schemeDirectoryRows[i];
+    aoa.push([
+      tx ? tx.recordType : '',
+      tx ? tx.periodKey : '',
+      tx ? { t: 'n', v: tx.year } : '',
+      tx ? tx.monthShort : '',
+      tx ? tx.code : '',
+      tx ? tx.fullName : '',
+      tx ? tx.department : '',
+      tx ? tx.schemeName : '',
+      tx ? { t: 'n', v: tx.amount, z: CURRENCY_FORMAT } : '',
+      tx ? tx.notes : '',
+      '',
+      sd ? sd.name : '',
+      sd ? sd.bankName : '',
+      sd ? sd.accountNumber : '',
+      sd ? sd.accountName : '',
+    ]);
+  }
+
+  const dataEndRow = 5 + txRows.length;
+  const schemeEndRow = 5 + schemeDirectoryRows.length;
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!views'] = [{ state: 'frozen', xSplit: 0, ySplit: 5 }];
+  (ws as any)['!freezePane'] = { xSplit: 0, ySplit: 5, topLeftCell: 'A6' };
+  ws['!autofilter'] = { ref: `A5:J${dataEndRow}` };
+
+  ws['!cols'] = [
+    { wch: 14 }, // Record Type
+    { wch: 14 }, // Period / Date
+    { wch: 8 },  // Year
+    { wch: 8 },  // Month
+    { wch: 13 }, // Staff Code
+    { wch: 26 }, // Employee Name
+    { wch: 18 }, // Department
+    { wch: 26 }, // Scheme
+    { wch: 18 }, // Amount
+    { wch: 26 }, // Notes
+    { wch: 4 },  // Spacer
+    { wch: 26 }, // Scheme Filter
+    { wch: 22 }, // Remittance Bank
+    { wch: 18 }, // Account Number
+    { wch: 28 }, // Account Name
+  ];
+
+  return {
+    ws: styleWorksheetCorporate(ws),
+    dataEndRow,
+    schemeEndRow,
+    schemeNames: schemeList.map(s => s.name),
+  };
+}
+
 /**
  * 6B. STAFF WELFARE & VOLUNTARY SAVINGS CONTRIBUTIONS SCHEDULE TAB
  * Summary of voluntary staff welfare deductions, savings contributions, and cooperative schemes.
  * Supports:
- * - 'full-year' / 'all-history': Complete 12-month ledger with monthly contributions (Jan-Dec),
- *   monthly payouts/disbursements (Jan-Dec), annual total contributed, annual total payouts,
- *   and remaining retained savings balance per employee.
+ * - 'full-year' / 'all-history': Complete 12-month ledger with prior-year carryover, monthly
+ *   contributions (Jan-Dec), monthly payouts (Jan-Dec), and cumulative net balance left.
  * - 'current-month': Monthly payroll deduction schedule showing this month's deduction,
- *   this month's payouts, net pay after savings, YTD contributed, YTD payouts, and current balance left.
+ *   this month's payouts, net pay after savings, prior carryover, YTD contributed/payouts, and cumulative balance.
+ * When includeFormulas is true, includes an interactive Scheme Dropdown (C4) with Data Validation
+ * and live SUMIFS + Cooperative Remittance Account lookup against Contributions_Data.
  */
 function createWelfareContributionsSheet(
   items: CalculatedPayrollItem[],
@@ -1982,232 +2390,318 @@ function createWelfareContributionsSheet(
   targetMonthKey: string = 'oct',
   targetYear: number = 2026,
   scope: ExportScope = 'current-month',
-  payouts: ContributionPayout[] = []
+  payouts: ContributionPayout[] = [],
+  schemes: ContributionScheme[] = [],
+  dataPack?: ContributionsDataPack
 ): XLSX.WorkSheet {
   const isAnnualScope = scope === 'full-year' || scope === 'all-history';
   const normTargetMonth = normalizeMonthKey(targetMonthKey);
   const targetMonthIdx = MONTHS.findIndex(m => m.key.toLowerCase() === normTargetMonth.toLowerCase());
-  const effectiveTargetMonthIdx = targetMonthIdx >= 0 ? targetMonthIdx : 9; // fallback oct
-
-  // Helpers to parse periods
-  const parseContribPeriod = (periodKey?: string): { year: number; monthKey: string; monthIdx: number } => {
-    if (!periodKey) return { year: 0, monthKey: '', monthIdx: -1 };
-    const parts = String(periodKey).trim().split('-');
-    const y = parseInt(parts[0], 10) || 0;
-    const mKey = normalizeMonthKey(parts[1] || '');
-    const mIdx = MONTHS.findIndex(mo => mo.key.toLowerCase() === mKey.toLowerCase());
-    return { year: y, monthKey: mKey, monthIdx: mIdx };
-  };
-
-  const parsePayoutPeriod = (dateStr?: string): { year: number; monthKey: string; monthIdx: number } => {
-    if (!dateStr) return { year: 0, monthKey: '', monthIdx: -1 };
-    const str = String(dateStr).trim();
-    const parts = str.split(/[-/]/);
-    if (parts.length >= 2) {
-      const y = parseInt(parts[0], 10);
-      const mNum = parseInt(parts[1], 10);
-      if (!isNaN(y) && !isNaN(mNum) && mNum >= 1 && mNum <= 12) {
-        const mIdx = mNum - 1;
-        const mKey = MONTHS[mIdx]?.key || '';
-        return { year: y, monthKey: mKey, monthIdx: mIdx };
-      }
-    }
-    const d = new Date(str);
-    if (!isNaN(d.getTime())) {
-      const y = d.getFullYear();
-      const mIdx = d.getMonth();
-      const mKey = MONTHS[mIdx]?.key || '';
-      return { year: y, monthKey: mKey, monthIdx: mIdx };
-    }
-    return { year: 0, monthKey: '', monthIdx: -1 };
-  };
+  const effectiveTargetMonthIdx = targetMonthIdx >= 0 ? targetMonthIdx : 9;
+  const targetMonthShort = SHORT_MONTH_LABELS[effectiveTargetMonthIdx];
 
   const empMap = new Map(employees.map(e => [e.id, e]));
   const itemMap = new Map(items.map(i => [i.employeeId, i]));
 
-  // Index all contributions per employee
-  // employeeId -> { yearMonthly: number[12], yearTotal: number, allTimeTotal: number, schemes: Set<string>, notes: string[], currentMonthTotal: number }
-  const contribStore = new Map<string, {
+  interface ContribEntry {
     yearMonthly: number[];
     yearTotal: number;
+    priorTotal: number;
     allTimeTotal: number;
     schemes: Set<string>;
     notes: string[];
     currentMonthTotal: number;
-  }>();
+  }
+
+  interface PayoutEntry {
+    yearMonthly: number[];
+    yearTotal: number;
+    priorTotal: number;
+    allTimeTotal: number;
+    currentMonthTotal: number;
+  }
+
+  const makeEmptyContrib = (): ContribEntry => ({
+    yearMonthly: new Array(12).fill(0),
+    yearTotal: 0,
+    priorTotal: 0,
+    allTimeTotal: 0,
+    schemes: new Set(),
+    notes: [],
+    currentMonthTotal: 0,
+  });
+
+  const makeEmptyPayout = (): PayoutEntry => ({
+    yearMonthly: new Array(12).fill(0),
+    yearTotal: 0,
+    priorTotal: 0,
+    allTimeTotal: 0,
+    currentMonthTotal: 0,
+  });
+
+  // Index contributions both per-employee (for interactive formula mode) and per-(employee, scheme) (for static mode)
+  const contribByEmp = new Map<string, ContribEntry>();
+  const contribByPair = new Map<string, ContribEntry>();
+  const pairMeta = new Map<string, { employeeId: string; schemeName: string }>();
+
+  const recordContrib = (empId: string, schemeName: string, amt: number, cYear: number, cMonthKey: string, cMonthIdx: number, note?: string) => {
+    const cleanScheme = (schemeName || 'Staff Welfare Fund').trim() || 'Staff Welfare Fund';
+    const pairKey = `${empId}::${cleanScheme.toLowerCase()}`;
+    if (!pairMeta.has(pairKey)) pairMeta.set(pairKey, { employeeId: empId, schemeName: cleanScheme });
+
+    for (const [map, key] of [[contribByEmp, empId], [contribByPair, pairKey]] as Array<[Map<string, ContribEntry>, string]>) {
+      let entry = map.get(key);
+      if (!entry) {
+        entry = makeEmptyContrib();
+        map.set(key, entry);
+      }
+      entry.allTimeTotal += amt;
+      entry.schemes.add(cleanScheme);
+      if (note) entry.notes.push(note);
+      if (cYear > 0 && cYear < targetYear) {
+        entry.priorTotal += amt;
+      } else if (cYear === targetYear && cMonthIdx >= 0 && cMonthIdx < 12) {
+        entry.yearMonthly[cMonthIdx] += amt;
+        entry.yearTotal += amt;
+      }
+      if (cYear === targetYear && cMonthKey === normTargetMonth) {
+        entry.currentMonthTotal += amt;
+      }
+    }
+  };
 
   for (const c of (contributions || [])) {
     if (!c || !c.employeeId) continue;
     const amt = Number(c.amount) || 0;
     if (amt <= 0) continue;
-
-    let entry = contribStore.get(c.employeeId);
-    if (!entry) {
-      entry = {
-        yearMonthly: new Array(12).fill(0),
-        yearTotal: 0,
-        allTimeTotal: 0,
-        schemes: new Set(),
-        notes: [],
-        currentMonthTotal: 0
-      };
-      contribStore.set(c.employeeId, entry);
-    }
-
-    entry.allTimeTotal += amt;
-    if (c.schemeName) entry.schemes.add(c.schemeName);
-    if (c.notes) entry.notes.push(c.notes);
-
     const { year: cYear, monthKey: cMonthKey, monthIdx: cMonthIdx } = parseContribPeriod(c.periodKey);
-    if (cYear === targetYear && cMonthIdx >= 0 && cMonthIdx < 12) {
-      entry.yearMonthly[cMonthIdx] += amt;
-      entry.yearTotal += amt;
-    }
-    if (cYear === targetYear && cMonthKey === normTargetMonth) {
-      entry.currentMonthTotal += amt;
-    }
+    recordContrib(c.employeeId, c.schemeName || 'Staff Welfare Fund', amt, cYear, cMonthKey, cMonthIdx, c.notes);
   }
 
-  // Also sync current payroll items that have contributionDeduction
   for (const item of items) {
-    if ((item.contributionDeduction || 0) > 0) {
-      let entry = contribStore.get(item.employeeId);
-      if (!entry) {
-        entry = {
-          yearMonthly: new Array(12).fill(0),
-          yearTotal: 0,
-          allTimeTotal: 0,
-          schemes: new Set(),
-          notes: [],
-          currentMonthTotal: 0
-        };
-        contribStore.set(item.employeeId, entry);
-      }
-      const cDed = Number(item.contributionDeduction) || 0;
-      if (entry.currentMonthTotal <= 0 && cDed > 0) {
-        entry.currentMonthTotal = cDed;
-        if (effectiveTargetMonthIdx >= 0 && effectiveTargetMonthIdx < 12 && entry.yearMonthly[effectiveTargetMonthIdx] <= 0) {
-          entry.yearMonthly[effectiveTargetMonthIdx] = cDed;
-          entry.yearTotal += cDed;
-          entry.allTimeTotal += cDed;
-        }
-      }
-      if (item.contributionDetails && Array.isArray(item.contributionDetails)) {
-        item.contributionDetails.forEach(d => { if (d.schemeName) entry!.schemes.add(d.schemeName); });
+    const cDed = Number(item.contributionDeduction) || 0;
+    if (cDed <= 0) continue;
+    const empExisting = contribByEmp.get(item.employeeId);
+    if (empExisting && empExisting.currentMonthTotal > 0) continue;
+
+    const details = Array.isArray(item.contributionDetails) && item.contributionDetails.length > 0
+      ? item.contributionDetails
+      : [{ schemeName: 'Staff Welfare Fund', amount: cDed }];
+    for (const d of details) {
+      const amt = Number(d.amount) || 0;
+      if (amt > 0) {
+        recordContrib(item.employeeId, d.schemeName || 'Staff Welfare Fund', amt, targetYear, normTargetMonth, effectiveTargetMonthIdx, 'Payroll Deduction');
       }
     }
   }
 
-  // Index all payouts per employee
-  const payoutStore = new Map<string, {
-    yearMonthly: number[];
-    yearTotal: number;
-    allTimeTotal: number;
-    currentMonthTotal: number;
-  }>();
+  const payoutByEmp = new Map<string, PayoutEntry>();
+  const payoutByPair = new Map<string, PayoutEntry>();
 
   for (const p of (payouts || [])) {
     if (!p || !p.employeeId) continue;
     const amt = Number(p.amount) || 0;
     if (amt <= 0) continue;
+    const cleanScheme = (p.schemeName || 'Staff Welfare Fund').trim() || 'Staff Welfare Fund';
+    const pairKey = `${p.employeeId}::${cleanScheme.toLowerCase()}`;
+    if (!pairMeta.has(pairKey)) pairMeta.set(pairKey, { employeeId: p.employeeId, schemeName: cleanScheme });
 
-    let entry = payoutStore.get(p.employeeId);
-    if (!entry) {
-      entry = {
-        yearMonthly: new Array(12).fill(0),
-        yearTotal: 0,
-        allTimeTotal: 0,
-        currentMonthTotal: 0
-      };
-      payoutStore.set(p.employeeId, entry);
-    }
-
-    entry.allTimeTotal += amt;
     const { year: pYear, monthKey: pMonthKey, monthIdx: pMonthIdx } = parsePayoutPeriod(p.payoutDate);
-    if (pYear === targetYear && pMonthIdx >= 0 && pMonthIdx < 12) {
-      entry.yearMonthly[pMonthIdx] += amt;
-      entry.yearTotal += amt;
-    }
-    if (pYear === targetYear && pMonthKey === normTargetMonth) {
-      entry.currentMonthTotal += amt;
+    for (const [map, key] of [[payoutByEmp, p.employeeId], [payoutByPair, pairKey]] as Array<[Map<string, PayoutEntry>, string]>) {
+      let entry = map.get(key);
+      if (!entry) {
+        entry = makeEmptyPayout();
+        map.set(key, entry);
+      }
+      entry.allTimeTotal += amt;
+      if (pYear > 0 && pYear < targetYear) {
+        entry.priorTotal += amt;
+      } else if (pYear === targetYear && pMonthIdx >= 0 && pMonthIdx < 12) {
+        entry.yearMonthly[pMonthIdx] += amt;
+        entry.yearTotal += amt;
+      }
+      if (pYear === targetYear && pMonthKey === normTargetMonth) {
+        entry.currentMonthTotal += amt;
+      }
     }
   }
 
-  // Identify all participating staff IDs
-  const activeParticipantIds = new Set<string>();
-  contribStore.forEach((data, empId) => {
-    if (isAnnualScope) {
-      if (data.yearTotal > 0 || data.allTimeTotal > 0) activeParticipantIds.add(empId);
-    } else {
-      if (data.currentMonthTotal > 0 || data.yearTotal > 0 || data.allTimeTotal > 0) activeParticipantIds.add(empId);
+  // Build participant rows:
+  // - Interactive formula mode: 1 row per employee (dropdown filters by scheme dynamically via SUMIFS)
+  // - Static mode: 1 row per (employee, scheme) pair so every scheme's balance is preserved cleanly
+  const buildParticipantRows = () => {
+    if (includeFormulas) {
+      const ids = new Set<string>([...contribByEmp.keys(), ...payoutByEmp.keys()]);
+      return Array.from(ids)
+        .map(empId => {
+          const emp = empMap.get(empId);
+          const item = itemMap.get(empId);
+          const cData = contribByEmp.get(empId);
+          const pData = payoutByEmp.get(empId);
+          const code = emp?.code || item?.employeeCode || 'STAFF';
+          const fullName = emp ? `${emp.firstName} ${emp.lastName}` : (item?.fullName || 'Staff Member');
+          const department = emp?.department || item?.department || 'General';
+          const employmentType = emp?.employmentType || item?.employmentType || 'Full-Time';
+          const monthlyGross = item?.monthlyGross || Number(emp?.monthlyGross) || 0;
+          const netTakeHome = item?.netTakeHome || Math.max(0, monthlyGross - (cData?.currentMonthTotal || 0));
+          const schemesText = cData && cData.schemes.size > 0
+            ? Array.from(cData.schemes).join(', ')
+            : 'Staff Welfare Fund';
+          return {
+            employeeId: empId,
+            code,
+            fullName,
+            department,
+            employmentType,
+            monthlyGross,
+            netTakeHome,
+            schemesText,
+            bankName: item?.bankName || emp?.bankName || '-',
+            accountNumber: item?.accountNumber || emp?.accountNumber || '-',
+            cData,
+            pData,
+          };
+        })
+        .sort((a, b) => a.code.localeCompare(b.code));
     }
-  });
-  payoutStore.forEach((data, empId) => {
-    if (isAnnualScope) {
-      if (data.yearTotal > 0 || data.allTimeTotal > 0) activeParticipantIds.add(empId);
+
+    return Array.from(pairMeta.entries())
+      .map(([pairKey, meta]) => {
+        const emp = empMap.get(meta.employeeId);
+        const item = itemMap.get(meta.employeeId);
+        const cData = contribByPair.get(pairKey);
+        const pData = payoutByPair.get(pairKey);
+        const code = emp?.code || item?.employeeCode || 'STAFF';
+        const fullName = emp ? `${emp.firstName} ${emp.lastName}` : (item?.fullName || 'Staff Member');
+        const department = emp?.department || item?.department || 'General';
+        const employmentType = emp?.employmentType || item?.employmentType || 'Full-Time';
+        const monthlyGross = item?.monthlyGross || Number(emp?.monthlyGross) || 0;
+        const netTakeHome = item?.netTakeHome || Math.max(0, monthlyGross - (cData?.currentMonthTotal || 0));
+        return {
+          employeeId: meta.employeeId,
+          code,
+          fullName,
+          department,
+          employmentType,
+          monthlyGross,
+          netTakeHome,
+          schemesText: meta.schemeName,
+          bankName: item?.bankName || emp?.bankName || '-',
+          accountNumber: item?.accountNumber || emp?.accountNumber || '-',
+          cData,
+          pData,
+        };
+      })
+      .sort((a, b) => a.code.localeCompare(b.code) || a.schemesText.localeCompare(b.schemesText));
+  };
+
+  const participantList = buildParticipantRows();
+  const dataEndRow = dataPack?.dataEndRow || 5;
+  const schemeEndRow = dataPack?.schemeEndRow || 5;
+
+  // Helper to generate dual-branch SUMIFS formula (All Schemes vs Specific Scheme in $C$4)
+  const makeSumIfsFormula = (
+    recordType: 'Contribution' | 'Payout',
+    codeCell: string,
+    extraCriteria: string,
+    sumRange = `Contributions_Data!$I$6:$I$${dataEndRow}`
+  ) => {
+    const base = `${sumRange}, Contributions_Data!$A$6:$A$${dataEndRow}, "${recordType}", Contributions_Data!$E$6:$E$${dataEndRow}, ${codeCell}${extraCriteria ? `, ${extraCriteria}` : ''}`;
+    return `IF($C$4="All Schemes", SUMIFS(${base}), SUMIFS(${base}, Contributions_Data!$H$6:$H$${dataEndRow}, $C$4))`;
+  };
+
+  const buildFilterHeaderRows = (aoa: any[][]) => {
+    if (includeFormulas && dataPack) {
+      aoa.push([
+        '',
+        'Scheme Filter:',
+        'All Schemes',
+        '',
+        'Remittance Bank:',
+        {
+          t: 's',
+          f: `IF($C$4="All Schemes","Select a scheme in C4",IFERROR(INDEX(Contributions_Data!$M$6:$M$${schemeEndRow},MATCH($C$4,Contributions_Data!$L$6:$L$${schemeEndRow},0)),"Not Configured"))`,
+          v: 'Select a scheme in C4',
+        },
+        'Account No:',
+        {
+          t: 's',
+          f: `IF($C$4="All Schemes","-",IFERROR(INDEX(Contributions_Data!$N$6:$N$${schemeEndRow},MATCH($C$4,Contributions_Data!$L$6:$L$${schemeEndRow},0)),"-"))`,
+          v: '-',
+        },
+        'Account Name:',
+        {
+          t: 's',
+          f: `IF($C$4="All Schemes","-",IFERROR(INDEX(Contributions_Data!$O$6:$O$${schemeEndRow},MATCH($C$4,Contributions_Data!$L$6:$L$${schemeEndRow},0)),"-"))`,
+          v: '-',
+        },
+      ]);
     } else {
-      if (data.currentMonthTotal > 0 || data.yearTotal > 0 || data.allTimeTotal > 0) activeParticipantIds.add(empId);
+      const configuredBanks = (schemes || [])
+        .filter(s => s.remittanceAccount?.accountNumber)
+        .map(s => `${s.name}: ${s.remittanceAccount?.bankName || 'Bank'} ${s.remittanceAccount?.accountNumber}${s.remittanceAccount?.accountName ? ` (${s.remittanceAccount.accountName})` : ''}`);
+      aoa.push([
+        '',
+        'Remittance Accounts:',
+        configuredBanks.length > 0 ? configuredBanks.join(' | ') : 'Not Configured',
+      ]);
     }
-  });
+    aoa.push([]);
+  };
 
-  // Convert to sorted array of employees
-  const participantList = Array.from(activeParticipantIds)
-    .map(empId => {
-      const emp = empMap.get(empId);
-      const item = itemMap.get(empId);
-      const cData = contribStore.get(empId);
-      const pData = payoutStore.get(empId);
-
-      const code = emp?.code || item?.employeeCode || 'STAFF';
-      const fullName = emp ? `${emp.firstName} ${emp.lastName}` : (item?.fullName || 'Staff Member');
-      const department = emp?.department || item?.department || 'General';
-      const employmentType = emp?.employmentType || item?.employmentType || 'Full-Time';
-      const monthlyGross = item?.monthlyGross || Number(emp?.monthlyGross) || 0;
-      const netTakeHome = item?.netTakeHome || Math.max(0, monthlyGross - (cData?.currentMonthTotal || 0));
-
-      const schemesText = cData && cData.schemes.size > 0
-        ? Array.from(cData.schemes).join(', ')
-        : 'Staff Welfare Fund';
-
-      return {
-        employeeId: empId,
-        code,
-        fullName,
-        department,
-        employmentType,
-        monthlyGross,
-        netTakeHome,
-        schemesText,
-        bankName: item?.bankName || emp?.bankName || '-',
-        accountNumber: item?.accountNumber || emp?.accountNumber || '-',
-        cData,
-        pData
-      };
-    })
-    .sort((a, b) => a.code.localeCompare(b.code));
+  const applyFilterCellStyling = (ws: XLSX.WorkSheet) => {
+    if (includeFormulas && dataPack) {
+      if (ws['C4']) {
+        ws['C4'].s = {
+          font: { name: FONT_FAMILY, sz: 10, bold: true, color: { rgb: '1E3A8A' } },
+          fill: { fgColor: { rgb: 'EEF2FF' } },
+          border: {
+            top: { style: 'thin', color: { rgb: '6366F1' } },
+            bottom: { style: 'thin', color: { rgb: '6366F1' } },
+            left: { style: 'thin', color: { rgb: '6366F1' } },
+            right: { style: 'thin', color: { rgb: '6366F1' } },
+          },
+          alignment: { vertical: 'center', horizontal: 'left' },
+        };
+      }
+      if (ws['B4']) {
+        ws['B4'].s = {
+          font: { name: FONT_FAMILY, sz: 10, bold: true, color: { rgb: COLOR_TITLE_DARK } },
+          alignment: { vertical: 'center', horizontal: 'right' },
+        };
+      }
+      (ws as any)['!dataValidations'] = [
+        { sqref: 'C4', formula1: `Contributions_Data!$L$6:$L$${schemeEndRow}` },
+      ];
+    }
+  };
 
   const aoa: any[][] = [];
 
   // =========================================================================
-  // CASE A: ANNUAL SCOPE (Full-Year or All-History)
+  // CASE A: ANNUAL / ALL-HISTORY SCOPE ('full-year' or 'all-history')
   // =========================================================================
   if (isAnnualScope) {
     aoa.push([company.name.toUpperCase()]);
-    aoa.push([`STAFF WELFARE & VOLUNTARY SAVINGS ANNUAL LEDGER - FULL YEAR ${targetYear}`]);
-    aoa.push([`Annual Contributions, Disbursed Payouts & Retained Savings Ledger (Jan - Dec)  |  Currency: NGN (₦)`]);
-    aoa.push([]);
+    aoa.push([
+      scope === 'all-history'
+        ? `STAFF WELFARE & VOLUNTARY SAVINGS CUMULATIVE LEDGER (THROUGH ${targetYear})`
+        : `STAFF WELFARE & VOLUNTARY SAVINGS ANNUAL LEDGER - FULL YEAR ${targetYear}`,
+    ]);
+    aoa.push([`Prior Carryover, Monthly Contributions & Payouts (Jan - Dec ${targetYear}) & Net Retained Balance  |  Currency: NGN (₦)`]);
+    buildFilterHeaderRows(aoa);
 
-    // Header Row 5
+    const headerRowIdx = 6;
     aoa.push([
       'S/N',
       'Staff Code',
       'Employee Full Name',
       'Department',
       'Schemes / Welfare Purposes',
-      'Total Contributed (₦)',
-      'Total Payouts (₦)',
+      'Prior Carryover (₦)',
+      'Year Contributed (₦)',
+      'Year Payouts (₦)',
       'Net Balance Left (₦)',
-      // 12 Months Contributions
       'Jan Contrib (₦)',
       'Feb Contrib (₦)',
       'Mar Contrib (₦)',
@@ -2220,7 +2714,6 @@ function createWelfareContributionsSheet(
       'Oct Contrib (₦)',
       'Nov Contrib (₦)',
       'Dec Contrib (₦)',
-      // 12 Months Payouts
       'Jan Payout (₦)',
       'Feb Payout (₦)',
       'Mar Payout (₦)',
@@ -2233,10 +2726,8 @@ function createWelfareContributionsSheet(
       'Oct Payout (₦)',
       'Nov Payout (₦)',
       'Dec Payout (₦)',
-      'Ledger Status'
+      'Ledger Status',
     ]);
-
-    const headerRowIdx = 5;
 
     if (participantList.length === 0) {
       aoa.push([
@@ -2248,18 +2739,20 @@ function createWelfareContributionsSheet(
         { t: 'n', v: 0, z: CURRENCY_FORMAT },
         { t: 'n', v: 0, z: CURRENCY_FORMAT },
         { t: 'n', v: 0, z: CURRENCY_FORMAT },
+        { t: 'n', v: 0, z: CURRENCY_FORMAT },
         ...new Array(24).fill({ t: 'n', v: 0, z: CURRENCY_FORMAT }),
-        'Active'
+        'Active',
       ]);
     } else {
       participantList.forEach((p, idx) => {
-        const r = headerRowIdx + 1 + idx; // 1-based Excel row number
+        const r = headerRowIdx + 1 + idx;
         const contribMonths = p.cData ? p.cData.yearMonthly : new Array(12).fill(0);
         const payoutMonths = p.pData ? p.pData.yearMonthly : new Array(12).fill(0);
 
+        const priorCarryover = (p.cData?.priorTotal || 0) - (p.pData?.priorTotal || 0);
         const yearContribTotal = contribMonths.reduce((a, b) => a + b, 0);
         const yearPayoutTotal = payoutMonths.reduce((a, b) => a + b, 0);
-        const netBalance = yearContribTotal - yearPayoutTotal;
+        const netBalance = priorCarryover + yearContribTotal - yearPayoutTotal;
 
         const status = netBalance > 0
           ? 'Active Saver'
@@ -2270,50 +2763,64 @@ function createWelfareContributionsSheet(
           p.code,
           p.fullName,
           p.department,
-          p.schemesText,
+          includeFormulas
+            ? { t: 's', f: `IF($C$4="All Schemes","${p.schemesText.replace(/"/g, '""')}",$C$4)`, v: p.schemesText }
+            : p.schemesText,
         ];
 
-        // Summary Columns: Total Contributed, Total Payouts, Net Balance Left
-        if (includeFormulas) {
-          rowData.push({ t: 'n', f: `SUM(I${r}:T${r})`, v: yearContribTotal, z: CURRENCY_FORMAT });
-          rowData.push({ t: 'n', f: `SUM(U${r}:AF${r})`, v: yearPayoutTotal, z: CURRENCY_FORMAT });
-          rowData.push({ t: 'n', f: `F${r}-G${r}`, v: netBalance, z: CURRENCY_FORMAT });
+        if (includeFormulas && dataPack) {
+          const priorContribFormula = makeSumIfsFormula('Contribution', `B${r}`, `Contributions_Data!$C$6:$C$${dataEndRow}, "<${targetYear}"`);
+          const priorPayoutFormula = makeSumIfsFormula('Payout', `B${r}`, `Contributions_Data!$C$6:$C$${dataEndRow}, "<${targetYear}"`);
+          rowData.push({ t: 'n', f: `${priorContribFormula}-${priorPayoutFormula}`, v: priorCarryover, z: CURRENCY_FORMAT });
+          rowData.push({ t: 'n', f: `SUM(J${r}:U${r})`, v: yearContribTotal, z: CURRENCY_FORMAT });
+          rowData.push({ t: 'n', f: `SUM(V${r}:AG${r})`, v: yearPayoutTotal, z: CURRENCY_FORMAT });
+          rowData.push({ t: 'n', f: `F${r}+G${r}-H${r}`, v: netBalance, z: CURRENCY_FORMAT });
+
+          for (let m = 0; m < 12; m++) {
+            const f = makeSumIfsFormula(
+              'Contribution',
+              `B${r}`,
+              `Contributions_Data!$C$6:$C$${dataEndRow}, ${targetYear}, Contributions_Data!$D$6:$D$${dataEndRow}, "${SHORT_MONTH_LABELS[m]}"`
+            );
+            rowData.push({ t: 'n', f, v: contribMonths[m] || 0, z: CURRENCY_FORMAT });
+          }
+          for (let m = 0; m < 12; m++) {
+            const f = makeSumIfsFormula(
+              'Payout',
+              `B${r}`,
+              `Contributions_Data!$C$6:$C$${dataEndRow}, ${targetYear}, Contributions_Data!$D$6:$D$${dataEndRow}, "${SHORT_MONTH_LABELS[m]}"`
+            );
+            rowData.push({ t: 'n', f, v: payoutMonths[m] || 0, z: CURRENCY_FORMAT });
+          }
+          rowData.push({
+            t: 's',
+            f: `IF(I${r}>0,"Active Saver",IF(H${r}>0,"Payout Disbursed","Enrolled"))`,
+            v: status,
+          });
         } else {
+          rowData.push({ t: 'n', v: priorCarryover, z: CURRENCY_FORMAT });
           rowData.push({ t: 'n', v: yearContribTotal, z: CURRENCY_FORMAT });
           rowData.push({ t: 'n', v: yearPayoutTotal, z: CURRENCY_FORMAT });
           rowData.push({ t: 'n', v: netBalance, z: CURRENCY_FORMAT });
+          for (let m = 0; m < 12; m++) {
+            rowData.push({ t: 'n', v: contribMonths[m] || 0, z: CURRENCY_FORMAT });
+          }
+          for (let m = 0; m < 12; m++) {
+            rowData.push({ t: 'n', v: payoutMonths[m] || 0, z: CURRENCY_FORMAT });
+          }
+          rowData.push(status);
         }
 
-        // 12 Months Contributions (Cols I to T)
-        for (let m = 0; m < 12; m++) {
-          rowData.push({ t: 'n', v: contribMonths[m] || 0, z: CURRENCY_FORMAT });
-        }
-
-        // 12 Months Payouts (Cols U to AF)
-        for (let m = 0; m < 12; m++) {
-          rowData.push({ t: 'n', v: payoutMonths[m] || 0, z: CURRENCY_FORMAT });
-        }
-
-        rowData.push(status);
         aoa.push(rowData);
       });
 
-      // Subtotal Row
       const startRow = headerRowIdx + 1;
       const endRow = headerRowIdx + participantList.length;
 
-      const subtotalRow: any[] = [
-        '',
-        '',
-        'TOTAL ANNUAL SAVINGS & PAYOUTS',
-        '',
-        '',
-      ];
-
-      // Precompute totals for cached display values in Excel
+      const sumPrior = participantList.reduce((acc, p) => acc + ((p.cData?.priorTotal || 0) - (p.pData?.priorTotal || 0)), 0);
       const sumContrib = participantList.reduce((acc, p) => acc + (p.cData ? p.cData.yearTotal : 0), 0);
       const sumPayout = participantList.reduce((acc, p) => acc + (p.pData ? p.pData.yearTotal : 0), 0);
-      const sumNet = sumContrib - sumPayout;
+      const sumNet = sumPrior + sumContrib - sumPayout;
 
       const monthSumsContrib: number[] = new Array(12).fill(0);
       const monthSumsPayout: number[] = new Array(12).fill(0);
@@ -2322,67 +2829,60 @@ function createWelfareContributionsSheet(
         monthSumsPayout[m] = participantList.reduce((acc, p) => acc + (p.pData ? p.pData.yearMonthly[m] || 0 : 0), 0);
       }
 
-      // Col F: Total Contributed
-      // Col G: Total Payouts
-      // Col H: Net Balance Left
+      const subtotalRow: any[] = ['', '', 'TOTAL ANNUAL SAVINGS & PAYOUTS', '', ''];
       if (includeFormulas) {
-        subtotalRow.push({ t: 'n', f: `SUBTOTAL(109, F${startRow}:F${endRow})`, v: sumContrib, z: CURRENCY_FORMAT });
-        subtotalRow.push({ t: 'n', f: `SUBTOTAL(109, G${startRow}:G${endRow})`, v: sumPayout, z: CURRENCY_FORMAT });
-        subtotalRow.push({ t: 'n', f: `SUBTOTAL(109, H${startRow}:H${endRow})`, v: sumNet, z: CURRENCY_FORMAT });
-
-        // Month Columns I to T (Contributions Jan to Dec)
-        const contribColLetters = ['I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T'];
+        subtotalRow.push({ t: 'n', f: `SUBTOTAL(109, F${startRow}:F${endRow})`, v: sumPrior, z: CURRENCY_FORMAT });
+        subtotalRow.push({ t: 'n', f: `SUBTOTAL(109, G${startRow}:G${endRow})`, v: sumContrib, z: CURRENCY_FORMAT });
+        subtotalRow.push({ t: 'n', f: `SUBTOTAL(109, H${startRow}:H${endRow})`, v: sumPayout, z: CURRENCY_FORMAT });
+        subtotalRow.push({ t: 'n', f: `SUBTOTAL(109, I${startRow}:I${endRow})`, v: sumNet, z: CURRENCY_FORMAT });
+        const contribColLetters = ['J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U'];
         contribColLetters.forEach((col, m) => {
           subtotalRow.push({ t: 'n', f: `SUBTOTAL(109, ${col}${startRow}:${col}${endRow})`, v: monthSumsContrib[m], z: CURRENCY_FORMAT });
         });
-
-        // Month Columns U to AF (Payouts Jan to Dec)
-        const payoutColLetters = ['U', 'V', 'W', 'X', 'Y', 'Z', 'AA', 'AB', 'AC', 'AD', 'AE', 'AF'];
+        const payoutColLetters = ['V', 'W', 'X', 'Y', 'Z', 'AA', 'AB', 'AC', 'AD', 'AE', 'AF', 'AG'];
         payoutColLetters.forEach((col, m) => {
           subtotalRow.push({ t: 'n', f: `SUBTOTAL(109, ${col}${startRow}:${col}${endRow})`, v: monthSumsPayout[m], z: CURRENCY_FORMAT });
         });
       } else {
+        subtotalRow.push({ t: 'n', v: sumPrior, z: CURRENCY_FORMAT });
         subtotalRow.push({ t: 'n', v: sumContrib, z: CURRENCY_FORMAT });
         subtotalRow.push({ t: 'n', v: sumPayout, z: CURRENCY_FORMAT });
         subtotalRow.push({ t: 'n', v: sumNet, z: CURRENCY_FORMAT });
-
-        for (let m = 0; m < 12; m++) {
-          subtotalRow.push({ t: 'n', v: monthSumsContrib[m], z: CURRENCY_FORMAT });
-        }
-        for (let m = 0; m < 12; m++) {
-          subtotalRow.push({ t: 'n', v: monthSumsPayout[m], z: CURRENCY_FORMAT });
-        }
+        for (let m = 0; m < 12; m++) subtotalRow.push({ t: 'n', v: monthSumsContrib[m], z: CURRENCY_FORMAT });
+        for (let m = 0; m < 12; m++) subtotalRow.push({ t: 'n', v: monthSumsPayout[m], z: CURRENCY_FORMAT });
       }
-
       subtotalRow.push('');
       aoa.push(subtotalRow);
     }
 
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws['!views'] = [{ state: 'frozen', xSplit: 3, ySplit: 5 }];
-    (ws as any)['!freezePane'] = { xSplit: 3, ySplit: 5, topLeftCell: 'D6' };
+    ws['!views'] = [{ state: 'frozen', xSplit: 3, ySplit: 6 }];
+    (ws as any)['!freezePane'] = { xSplit: 3, ySplit: 6, topLeftCell: 'D7' };
+    const filterEndRow = headerRowIdx + Math.max(1, participantList.length);
+    ws['!autofilter'] = { ref: `A${headerRowIdx}:AH${filterEndRow}` };
 
     ws['!cols'] = [
       { wch: 6 },  // S/N
       { wch: 14 }, // Staff Code
       { wch: 28 }, // Full Name
       { wch: 20 }, // Department
-      { wch: 30 }, // Schemes
-      { wch: 22 }, // Total Contributed
-      { wch: 20 }, // Total Payouts
+      { wch: 28 }, // Schemes
+      { wch: 20 }, // Prior Carryover
+      { wch: 20 }, // Year Contributed
+      { wch: 20 }, // Year Payouts
       { wch: 22 }, // Net Balance Left
-      // 12 month contrib columns:
       { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 },
       { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 },
       { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 },
-      // 12 month payout columns:
       { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 },
       { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 },
       { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 },
-      { wch: 18 }  // Status
+      { wch: 18 }, // Status
     ];
 
-    return styleWorksheetCorporate(ws);
+    const styled = styleWorksheetCorporate(ws);
+    applyFilterCellStyling(styled);
+    return styled;
   }
 
   // =========================================================================
@@ -2390,10 +2890,10 @@ function createWelfareContributionsSheet(
   // =========================================================================
   aoa.push([company.name.toUpperCase()]);
   aoa.push([`STAFF WELFARE & VOLUNTARY SAVINGS CONTRIBUTIONS SCHEDULE - ${monthLabel.toUpperCase()} ${targetYear}`]);
-  aoa.push([`Employee Voluntary Savings, Welfare Deductions & Retained Ledger  |  Currency: NGN (₦)`]);
-  aoa.push([]);
+  aoa.push([`Employee Voluntary Savings, Prior Carryover & Cumulative Balance Ledger  |  Currency: NGN (₦)`]);
+  buildFilterHeaderRows(aoa);
 
-  // Header Row 5
+  const headerRowIdx = 6;
   aoa.push([
     'S/N',
     'Staff Code',
@@ -2405,24 +2905,23 @@ function createWelfareContributionsSheet(
     'This Month Deduction (₦)',
     'This Month Payouts (₦)',
     'Net Pay After Savings (₦)',
+    'Prior Carryover (₦)',
     'YTD Contributed (₦)',
     'YTD Payouts (₦)',
     'Current Balance Left (₦)',
     'Bank Name',
     'Account Number',
-    'Remarks / Status'
+    'Remarks / Status',
   ]);
 
-  const headerRowIdx = 5;
-
-  // Filter participants relevant to this month (active deduction or prior savings)
   const singleMonthList = participantList.filter(p => {
     const curDed = p.cData ? p.cData.currentMonthTotal : 0;
     const curPay = p.pData ? p.pData.currentMonthTotal : 0;
+    const priorNet = (p.cData?.priorTotal || 0) - (p.pData?.priorTotal || 0);
     const ytdC = p.cData
       ? p.cData.yearMonthly.slice(0, effectiveTargetMonthIdx + 1).reduce((a, b) => a + b, 0)
       : 0;
-    return curDed > 0 || curPay > 0 || ytdC > 0;
+    return curDed > 0 || curPay > 0 || ytdC > 0 || priorNet !== 0;
   });
 
   if (singleMonthList.length === 0) {
@@ -2440,24 +2939,33 @@ function createWelfareContributionsSheet(
       { t: 'n', v: 0, z: CURRENCY_FORMAT },
       { t: 'n', v: 0, z: CURRENCY_FORMAT },
       { t: 'n', v: 0, z: CURRENCY_FORMAT },
+      { t: 'n', v: 0, z: CURRENCY_FORMAT },
       '-',
       '-',
-      'Active'
+      'Active',
     ]);
   } else {
+    const ytdMonthCriteria = SHORT_MONTH_LABELS.slice(0, effectiveTargetMonthIdx + 1);
+    const makeYtdSumFormula = (recordType: 'Contribution' | 'Payout', codeCell: string) => {
+      const parts = ytdMonthCriteria.map(m =>
+        makeSumIfsFormula(recordType, codeCell, `Contributions_Data!$C$6:$C$${dataEndRow}, ${targetYear}, Contributions_Data!$D$6:$D$${dataEndRow}, "${m}"`)
+      );
+      return parts.join('+');
+    };
+
     singleMonthList.forEach((p, idx) => {
-      const r = headerRowIdx + 1 + idx; // 1-based Excel row number
+      const r = headerRowIdx + 1 + idx;
       const monthDeduction = p.cData ? p.cData.currentMonthTotal : 0;
       const monthPayout = p.pData ? p.pData.currentMonthTotal : 0;
+      const priorCarryover = (p.cData?.priorTotal || 0) - (p.pData?.priorTotal || 0);
 
-      // YTD calculations up to and including target month
       const ytdContrib = p.cData
         ? p.cData.yearMonthly.slice(0, effectiveTargetMonthIdx + 1).reduce((a, b) => a + b, 0)
         : 0;
       const ytdPayout = p.pData
         ? p.pData.yearMonthly.slice(0, effectiveTargetMonthIdx + 1).reduce((a, b) => a + b, 0)
         : 0;
-      const balanceLeft = Math.max(0, ytdContrib - ytdPayout);
+      const balanceLeft = Math.max(0, priorCarryover + ytdContrib - ytdPayout);
 
       const remarks = p.cData?.notes && p.cData.notes.length > 0
         ? p.cData.notes[0]
@@ -2470,82 +2978,83 @@ function createWelfareContributionsSheet(
         p.department,
         p.employmentType,
         { t: 'n', v: p.monthlyGross, z: CURRENCY_FORMAT },
-        p.schemesText,
-        { t: 'n', v: monthDeduction, z: CURRENCY_FORMAT },
-        { t: 'n', v: monthPayout, z: CURRENCY_FORMAT },
-        { t: 'n', v: p.netTakeHome, z: CURRENCY_FORMAT },
-        { t: 'n', v: ytdContrib, z: CURRENCY_FORMAT },
-        { t: 'n', v: ytdPayout, z: CURRENCY_FORMAT }
+        includeFormulas
+          ? { t: 's', f: `IF($C$4="All Schemes","${p.schemesText.replace(/"/g, '""')}",$C$4)`, v: p.schemesText }
+          : p.schemesText,
       ];
 
-      if (includeFormulas) {
-        rowData.push({ t: 'n', f: `K${r}-L${r}`, v: balanceLeft, z: CURRENCY_FORMAT });
+      if (includeFormulas && dataPack) {
+        const curDedF = makeSumIfsFormula('Contribution', `B${r}`, `Contributions_Data!$C$6:$C$${dataEndRow}, ${targetYear}, Contributions_Data!$D$6:$D$${dataEndRow}, "${targetMonthShort}"`);
+        const curPayF = makeSumIfsFormula('Payout', `B${r}`, `Contributions_Data!$C$6:$C$${dataEndRow}, ${targetYear}, Contributions_Data!$D$6:$D$${dataEndRow}, "${targetMonthShort}"`);
+        const priorCF = makeSumIfsFormula('Contribution', `B${r}`, `Contributions_Data!$C$6:$C$${dataEndRow}, "<${targetYear}"`);
+        const priorPF = makeSumIfsFormula('Payout', `B${r}`, `Contributions_Data!$C$6:$C$${dataEndRow}, "<${targetYear}"`);
+
+        rowData.push({ t: 'n', f: curDedF, v: monthDeduction, z: CURRENCY_FORMAT });
+        rowData.push({ t: 'n', f: curPayF, v: monthPayout, z: CURRENCY_FORMAT });
+        rowData.push({ t: 'n', v: p.netTakeHome, z: CURRENCY_FORMAT });
+        rowData.push({ t: 'n', f: `${priorCF}-${priorPF}`, v: priorCarryover, z: CURRENCY_FORMAT });
+        rowData.push({ t: 'n', f: makeYtdSumFormula('Contribution', `B${r}`), v: ytdContrib, z: CURRENCY_FORMAT });
+        rowData.push({ t: 'n', f: makeYtdSumFormula('Payout', `B${r}`), v: ytdPayout, z: CURRENCY_FORMAT });
+        rowData.push({ t: 'n', f: `MAX(0,K${r}+L${r}-M${r})`, v: balanceLeft, z: CURRENCY_FORMAT });
       } else {
+        rowData.push({ t: 'n', v: monthDeduction, z: CURRENCY_FORMAT });
+        rowData.push({ t: 'n', v: monthPayout, z: CURRENCY_FORMAT });
+        rowData.push({ t: 'n', v: p.netTakeHome, z: CURRENCY_FORMAT });
+        rowData.push({ t: 'n', v: priorCarryover, z: CURRENCY_FORMAT });
+        rowData.push({ t: 'n', v: ytdContrib, z: CURRENCY_FORMAT });
+        rowData.push({ t: 'n', v: ytdPayout, z: CURRENCY_FORMAT });
         rowData.push({ t: 'n', v: balanceLeft, z: CURRENCY_FORMAT });
       }
 
       rowData.push(p.bankName);
       rowData.push(p.accountNumber);
       rowData.push(remarks);
-
       aoa.push(rowData);
     });
 
-    // Subtotal Row
     const startRow = headerRowIdx + 1;
     const endRow = headerRowIdx + singleMonthList.length;
 
     const sumMonthDed = singleMonthList.reduce((s, p) => s + (p.cData ? p.cData.currentMonthTotal : 0), 0);
     const sumMonthPay = singleMonthList.reduce((s, p) => s + (p.pData ? p.pData.currentMonthTotal : 0), 0);
     const sumNet = singleMonthList.reduce((s, p) => s + p.netTakeHome, 0);
+    const sumPrior = singleMonthList.reduce((s, p) => s + ((p.cData?.priorTotal || 0) - (p.pData?.priorTotal || 0)), 0);
     const sumYtdC = singleMonthList.reduce((s, p) => s + (p.cData ? p.cData.yearMonthly.slice(0, effectiveTargetMonthIdx + 1).reduce((a, b) => a + b, 0) : 0), 0);
     const sumYtdP = singleMonthList.reduce((s, p) => s + (p.pData ? p.pData.yearMonthly.slice(0, effectiveTargetMonthIdx + 1).reduce((a, b) => a + b, 0) : 0), 0);
-    const sumBal = sumYtdC - sumYtdP;
+    const sumBal = Math.max(0, sumPrior + sumYtdC - sumYtdP);
 
     if (includeFormulas) {
       aoa.push([
-        '',
-        '',
-        'TOTAL SAVINGS & WELFARE DEDUCTED',
-        '',
-        '',
-        '',
-        '',
+        '', '', 'TOTAL SAVINGS & WELFARE DEDUCTED', '', '', '', '',
         { t: 'n', f: `SUBTOTAL(109, H${startRow}:H${endRow})`, v: sumMonthDed, z: CURRENCY_FORMAT },
         { t: 'n', f: `SUBTOTAL(109, I${startRow}:I${endRow})`, v: sumMonthPay, z: CURRENCY_FORMAT },
         { t: 'n', f: `SUBTOTAL(109, J${startRow}:J${endRow})`, v: sumNet, z: CURRENCY_FORMAT },
-        { t: 'n', f: `SUBTOTAL(109, K${startRow}:K${endRow})`, v: sumYtdC, z: CURRENCY_FORMAT },
-        { t: 'n', f: `SUBTOTAL(109, L${startRow}:L${endRow})`, v: sumYtdP, z: CURRENCY_FORMAT },
-        { t: 'n', f: `SUBTOTAL(109, M${startRow}:M${endRow})`, v: sumBal, z: CURRENCY_FORMAT },
-        '',
-        '',
-        ''
+        { t: 'n', f: `SUBTOTAL(109, K${startRow}:K${endRow})`, v: sumPrior, z: CURRENCY_FORMAT },
+        { t: 'n', f: `SUBTOTAL(109, L${startRow}:L${endRow})`, v: sumYtdC, z: CURRENCY_FORMAT },
+        { t: 'n', f: `SUBTOTAL(109, M${startRow}:M${endRow})`, v: sumYtdP, z: CURRENCY_FORMAT },
+        { t: 'n', f: `SUBTOTAL(109, N${startRow}:N${endRow})`, v: sumBal, z: CURRENCY_FORMAT },
+        '', '', '',
       ]);
     } else {
       aoa.push([
-        '',
-        '',
-        'TOTAL SAVINGS & WELFARE DEDUCTED',
-        '',
-        '',
-        '',
-        '',
+        '', '', 'TOTAL SAVINGS & WELFARE DEDUCTED', '', '', '', '',
         { t: 'n', v: sumMonthDed, z: CURRENCY_FORMAT },
         { t: 'n', v: sumMonthPay, z: CURRENCY_FORMAT },
         { t: 'n', v: sumNet, z: CURRENCY_FORMAT },
+        { t: 'n', v: sumPrior, z: CURRENCY_FORMAT },
         { t: 'n', v: sumYtdC, z: CURRENCY_FORMAT },
         { t: 'n', v: sumYtdP, z: CURRENCY_FORMAT },
         { t: 'n', v: sumBal, z: CURRENCY_FORMAT },
-        '',
-        '',
-        ''
+        '', '', '',
       ]);
     }
   }
 
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!views'] = [{ state: 'frozen', xSplit: 3, ySplit: 5 }];
-  (ws as any)['!freezePane'] = { xSplit: 3, ySplit: 5, topLeftCell: 'D6' };
+  ws['!views'] = [{ state: 'frozen', xSplit: 3, ySplit: 6 }];
+  (ws as any)['!freezePane'] = { xSplit: 3, ySplit: 6, topLeftCell: 'D7' };
+  const filterEndRow = headerRowIdx + Math.max(1, singleMonthList.length);
+  ws['!autofilter'] = { ref: `A${headerRowIdx}:Q${filterEndRow}` };
 
   ws['!cols'] = [
     { wch: 6 },  // S/N
@@ -2554,19 +3063,22 @@ function createWelfareContributionsSheet(
     { wch: 20 }, // Department
     { wch: 16 }, // Employment Type
     { wch: 18 }, // Monthly Gross
-    { wch: 32 }, // Schemes
+    { wch: 28 }, // Schemes
     { wch: 22 }, // This Month Deduction
     { wch: 20 }, // This Month Payouts
     { wch: 22 }, // Net Pay After Savings
+    { wch: 20 }, // Prior Carryover
     { wch: 20 }, // YTD Contributed
     { wch: 18 }, // YTD Payouts
     { wch: 22 }, // Current Balance Left
     { wch: 18 }, // Bank Name
     { wch: 18 }, // Account Number
-    { wch: 20 }  // Remarks / Status
+    { wch: 20 }, // Remarks / Status
   ];
 
-  return styleWorksheetCorporate(ws);
+  const styled = styleWorksheetCorporate(ws);
+  applyFilterCellStyling(styled);
+  return styled;
 }
 
 /**
@@ -2586,15 +3098,23 @@ function createAbsenceLogSheet(
   targetYear: number = 2026,
   scope: ExportScope = 'current-month'
 ): XLSX.WorkSheet {
+  const titlePeriod = scope === 'all-history'
+    ? 'ALL HISTORICAL RECORDS'
+    : scope === 'full-year'
+      ? `FULL YEAR ${targetYear}`
+      : `${monthLabel.toUpperCase()} ${targetYear}`;
+
   const aoa: any[][] = [
     [company.name.toUpperCase()],
-    [`STAFF ABSENCE & ATTENDANCE DEDUCTIONS LOG - ${monthLabel.toUpperCase()} ${year}`],
-    [`Monthly Unpaid Absence, Leave Deductions & Disciplinary Ledger  |  Currency: NGN (₦)`],
+    [`STAFF ABSENCE & ATTENDANCE DEDUCTIONS LOG - ${titlePeriod}`],
+    [`Unpaid Absence, Leave Deductions & Disciplinary Ledger (Use Header Filters to Filter by Month)  |  Currency: NGN (₦)`],
     [],
     [
       'S/N',
       'Staff Code',
       'Employee Full Name',
+      'Year',
+      'Month',
       'Department',
       'Employment Type',
       'Work Schedule',
@@ -2646,13 +3166,32 @@ function createAbsenceLogSheet(
     }
   });
 
-  const allAbsenceRecords = [...matchingAbsences, ...fallbackAbsences];
+  const parseRecPeriod = (rec: EmployeeAbsenceRecord) => {
+    const parts = (rec.periodKey || `${targetYear}-${targetMonthKey}`).split('-');
+    const recYear = parseInt(parts[0], 10) || targetYear;
+    const recMonthKey = normalizeMonthKey(parts[1] || targetMonthKey) || targetMonthKey;
+    const mIdx = MONTHS.findIndex(m => m.key.toLowerCase() === recMonthKey.toLowerCase());
+    const recMonthLabel = MONTHS[mIdx >= 0 ? mIdx : 0]?.label || monthLabel;
+    return { recYear, recMonthKey, mIdx: mIdx >= 0 ? mIdx : 0, recMonthLabel };
+  };
+
+  const allAbsenceRecords = [...matchingAbsences, ...fallbackAbsences].sort((a, b) => {
+    const pa = parseRecPeriod(a);
+    const pb = parseRecPeriod(b);
+    if (pa.recYear !== pb.recYear) return pa.recYear - pb.recYear;
+    if (pa.mIdx !== pb.mIdx) return pa.mIdx - pb.mIdx;
+    const codeA = empMap.get(a.employeeId)?.code || '';
+    const codeB = empMap.get(b.employeeId)?.code || '';
+    return codeA.localeCompare(codeB);
+  });
 
   if (allAbsenceRecords.length === 0) {
     aoa.push([
       1,
       '-',
       'No Employee Absences Logged for this Period',
+      targetYear,
+      scope === 'current-month' ? monthLabel : 'All Months',
       '-',
       '-',
       '-',
@@ -2663,12 +3202,13 @@ function createAbsenceLogSheet(
       'Full Pay Maintained',
       { t: 'n', v: 0, z: CURRENCY_FORMAT },
       { t: 'n', v: 0, z: CURRENCY_FORMAT },
-      `Perfect attendance record for ${monthLabel} ${year}`
+      `Perfect attendance record for ${titlePeriod}`
     ]);
   } else {
     allAbsenceRecords.forEach((rec, index) => {
       const emp = empMap.get(rec.employeeId);
       const item = itemMap.get(rec.employeeId);
+      const { recYear, recMonthKey, recMonthLabel } = parseRecPeriod(rec);
 
       const code = emp?.code || item?.employeeCode || 'STAFF';
       const fullName = emp ? `${emp.firstName} ${emp.lastName}` : (item?.fullName || 'Staff Member');
@@ -2676,10 +3216,10 @@ function createAbsenceLogSheet(
       const empType = emp?.employmentType || item?.employmentType || 'Full-Time';
       const sched = emp?.workSchedule || item?.workSchedule || '5-day';
       const gross = item?.contractualGross || Number(emp?.monthlyGross) || item?.monthlyGross || 0;
-      
+
       const workdays = getScheduleWorkdays(
-        targetYear,
-        targetMonthKey,
+        recYear,
+        recMonthKey,
         sched,
         payrollVars?.workdayDivisorRule || 'actual_weekdays'
       );
@@ -2704,12 +3244,14 @@ function createAbsenceLogSheet(
               ? 'Suspension (Unpaid)'
               : String(rec.absenceType || 'Absence').replace(/_/g, ' ');
 
-      const notes = rec.notes || `${days} day(s) logged in ${rec.periodKey || `${targetYear}-${targetMonthKey}`}`;
+      const notes = rec.notes || `${days} day(s) logged in ${rec.periodKey || `${recYear}-${recMonthKey}`}`;
 
       aoa.push([
         index + 1,
         code,
         fullName,
+        { t: 'n', v: recYear },
+        recMonthLabel,
         dept,
         empType,
         sched === '6-day' ? '6-day (Mon-Sat)' : '5-day (Mon-Fri)',
@@ -2740,10 +3282,12 @@ function createAbsenceLogSheet(
         '',
         '',
         '',
-        { t: 'n', f: `SUBTOTAL(109, I${startRow}:I${endRow})`, v: totalDays, z: '#,##0.0' },
         '',
         '',
-        { t: 'n', f: `SUBTOTAL(109, L${startRow}:L${endRow})`, v: totalDeductions, z: CURRENCY_FORMAT },
+        { t: 'n', f: `SUBTOTAL(109, K${startRow}:K${endRow})`, v: totalDays, z: '#,##0.0' },
+        '',
+        '',
+        { t: 'n', f: `SUBTOTAL(109, N${startRow}:N${endRow})`, v: totalDeductions, z: CURRENCY_FORMAT },
         '',
         ''
       ]);
@@ -2752,6 +3296,8 @@ function createAbsenceLogSheet(
         '',
         '',
         'TOTAL ABSENCES & DEDUCTIONS',
+        '',
+        '',
         '',
         '',
         '',
@@ -2770,10 +3316,14 @@ function createAbsenceLogSheet(
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws['!views'] = [{ state: 'frozen', xSplit: 3, ySplit: 5 }];
   (ws as any)['!freezePane'] = { xSplit: 3, ySplit: 5, topLeftCell: 'D6' };
+  const filterEndRow = headerRowIdx + Math.max(1, allAbsenceRecords.length);
+  ws['!autofilter'] = { ref: `A${headerRowIdx}:P${filterEndRow}` };
   ws['!cols'] = [
     { wch: 6 },  // S/N
     { wch: 14 }, // Staff Code
     { wch: 28 }, // Full Name
+    { wch: 8 },  // Year
+    { wch: 14 }, // Month
     { wch: 20 }, // Department
     { wch: 16 }, // Employment Type
     { wch: 18 }, // Work Schedule
@@ -3180,7 +3730,7 @@ export async function parseEmployeesFromExcel(file: File): Promise<{
           const firstName = row['First Name'] || row['firstName'] || row['Firstname'] || row['FIRST NAME'] || '';
           const lastName = row['Last Name'] || row['lastName'] || row['Surname'] || row['LAST NAME'] || row['SURNAME'] || '';
           const fullName = row['Full Name'] || row['fullName'] || row['Employee Name'] || row['Staff Name'] || '';
-          
+
           let parsedFirst = String(firstName).trim();
           let parsedLast = String(lastName).trim();
 
@@ -3198,13 +3748,13 @@ export async function parseEmployeesFromExcel(file: File): Promise<{
 
           const code = row['Employee Code'] || row['code'] || row['Staff ID'] || row['Staff Code'] || `EMP-${100 + idx}`;
           const gross = Number(
-            row['Monthly Gross / Net Pay'] || 
-            row['Monthly Gross (NGN)'] || 
+            row['Monthly Gross / Net Pay'] ||
+            row['Monthly Gross (NGN)'] ||
             row['Monthly Gross (₦)'] ||
-            row['Monthly Gross'] || 
-            row['monthlyGross'] || 
-            row['Salary'] || 
-            row['Gross Salary'] || 
+            row['Monthly Gross'] ||
+            row['monthlyGross'] ||
+            row['Salary'] ||
+            row['Gross Salary'] ||
             row['Net Pay'] ||
             0
           );
@@ -3251,11 +3801,11 @@ export async function parseEmployeesFromExcel(file: File): Promise<{
             annualRent: Number(row['Annual Rent'] || row['Annual Rent (NGN)'] || row['annualRent'] || row['Rent'] || 0),
             bankName: String(row['Bank Name'] || row['bankName'] || 'Access Bank').trim(),
             accountNumber: accNum,
-            hasPension: row['Pension Active'] !== undefined 
-              ? String(row['Pension Active']).toUpperCase() === 'YES' 
+            hasPension: row['Pension Active'] !== undefined
+              ? String(row['Pension Active']).toUpperCase() === 'YES'
               : !isContractOrPart,
-            hasPaye: row['PAYE Active'] !== undefined 
-              ? String(row['PAYE Active']).toUpperCase() === 'YES' 
+            hasPaye: row['PAYE Active'] !== undefined
+              ? String(row['PAYE Active']).toUpperCase() === 'YES'
               : !isContractOrPart,
             payeNumber: String(row['PAYE / Tax ID'] || row['Tax ID'] || row['PAYE No'] || row['PAYE Number'] || row['payeNumber'] || '').trim(),
             pensionNumber: String(row['Pension RSA PIN'] || row['RSA PIN'] || row['Pension Number'] || row['pensionNumber'] || '').trim(),

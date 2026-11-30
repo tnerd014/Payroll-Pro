@@ -49,7 +49,7 @@ export const MobileStaffDirectoryView: React.FC<MobileStaffDirectoryViewProps> =
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [selectedDept, setSelectedDept] = useState('ALL');
-  const [selectedStatus, setSelectedStatus] = useState<'ALL' | 'Active' | 'Inactive'>('ALL');
+  const [selectedStatus, setSelectedStatus] = useState<'Active' | 'Inactive'>('Active');
   
   const [selectedStaff, setSelectedStaff] = useState<Employee | null>(null);
   const [editingEmp, setEditingEmp] = useState<Employee | null>(null);
@@ -72,7 +72,7 @@ export const MobileStaffDirectoryView: React.FC<MobileStaffDirectoryViewProps> =
         (emp.position || '').toLowerCase().includes(term);
 
       const matchesDept = selectedDept === 'ALL' || emp.department === selectedDept;
-      const matchesStatus = selectedStatus === 'ALL' || emp.status === selectedStatus;
+      const matchesStatus = emp.status === selectedStatus;
       return matchesSearch && matchesDept && matchesStatus;
     });
   }, [safeEmployees, searchQuery, selectedDept, selectedStatus]);
@@ -86,7 +86,8 @@ export const MobileStaffDirectoryView: React.FC<MobileStaffDirectoryViewProps> =
     return filteredEmployees.slice(start, start + pageSize);
   }, [filteredEmployees, currentPage, pageSize]);
 
-  const activeCount = safeEmployees.filter(e => e.status === 'Active').length;
+  const activeCount = useMemo(() => safeEmployees.filter(e => e.status === 'Active').length, [safeEmployees]);
+  const inactiveCount = useMemo(() => safeEmployees.filter(e => e.status === 'Inactive').length, [safeEmployees]);
 
   const handleOpenAdd = () => {
     if (isWriteDisabled) return;
@@ -121,9 +122,9 @@ export const MobileStaffDirectoryView: React.FC<MobileStaffDirectoryViewProps> =
   return (
     <div className="space-y-3.5 pb-2 select-none relative">
       
-      {/* ── Top Search & Filter Bar (Sticky & Compact) ── */}
-      <div className="app-shell-bg sticky -top-3.5 z-30 pt-1 pb-1 bg-[#fbfbfb] dark:bg-[#09090b]">
-        <div className="app-surface-card bg-white dark:bg-[#121215] border border-zinc-200/90 dark:border-zinc-800/90 rounded-2xl p-2.5 px-3 shadow-xs">
+      {/* ── Top Search, Filter & Status Tabs Bar (Sticky & Compact) ── */}
+      <div className="app-shell-bg sticky -top-3.5 z-30 pt-1 pb-1 bg-[#fbfbfb] dark:bg-[#09090b] space-y-2">
+        <div className="app-surface-card bg-white dark:bg-[#121215] border border-zinc-200/90 dark:border-zinc-800/90 rounded-2xl p-2.5 px-3 shadow-xs space-y-2.5">
           {!isSearchOpen ? (
             <div className="flex items-center justify-between gap-2">
               {/* Left: Title & Status Count */}
@@ -132,24 +133,12 @@ export const MobileStaffDirectoryView: React.FC<MobileStaffDirectoryViewProps> =
                   Staff Directory
                 </h3>
                 <p className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-                  {filteredEmployees.length} shown &bull; {activeCount} active{selectedDept !== 'ALL' ? ` • ${selectedDept}` : ''}
+                  {filteredEmployees.length} {selectedStatus.toLowerCase()} &bull; {safeEmployees.length} total{selectedDept !== 'ALL' ? ` • ${selectedDept}` : ''}
                 </p>
               </div>
 
-              {/* Right: Active Only pill + Dept filter icon + Search toggle + Add Staff button */}
+              {/* Right: Dept filter icon + Search toggle */}
               <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setSelectedStatus(selectedStatus === 'Active' ? 'ALL' : 'Active')}
-                  className={`px-2 py-1 rounded-xl text-[10px] font-semibold border transition-colors cursor-pointer ${
-                    selectedStatus === 'Active'
-                      ? 'app-active-tab bg-emerald-600 text-white border-transparent'
-                      : 'app-subtle-surface bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200/60 dark:border-zinc-700/60'
-                  }`}
-                >
-                  {selectedStatus === 'Active' ? 'Active' : 'All'}
-                </button>
-
                 {/* Minimalist Department Filter Dropdown Popover */}
                 <MobileDepartmentPicker
                   selectedDept={selectedDept}
@@ -208,6 +197,50 @@ export const MobileStaffDirectoryView: React.FC<MobileStaffDirectoryViewProps> =
               </button>
             </div>
           )}
+
+          {/* Active / Inactive Segmented Tabs */}
+          <div
+            role="tablist"
+            aria-label="Staff Status"
+            className="app-subtle-surface grid grid-cols-2 gap-1 bg-zinc-100 dark:bg-zinc-900/90 p-1 rounded-xl border border-zinc-200/70 dark:border-zinc-800/80"
+          >
+            {(['Active', 'Inactive'] as const).map((status) => {
+              const isTabActive = selectedStatus === status;
+              const count = status === 'Active' ? activeCount : inactiveCount;
+              return (
+                <button
+                  key={status}
+                  type="button"
+                  role="tab"
+                  aria-selected={isTabActive}
+                  onClick={() => setSelectedStatus(status)}
+                  className={`h-8 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    isTabActive
+                      ? 'app-active-tab bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-2xs'
+                      : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      status === 'Active'
+                        ? isTabActive ? 'bg-emerald-400' : 'bg-emerald-500'
+                        : isTabActive ? 'bg-current opacity-70' : 'bg-zinc-400'
+                    }`}
+                  />
+                  <span>{status}</span>
+                  <span
+                    className={`text-[10px] font-mono px-1.5 py-0.2 rounded-md ${
+                      isTabActive
+                        ? 'bg-black/15 dark:bg-white/15 text-current'
+                        : 'bg-zinc-200/70 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -217,10 +250,12 @@ export const MobileStaffDirectoryView: React.FC<MobileStaffDirectoryViewProps> =
           <div className="app-surface-card bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 text-center space-y-2">
             <Users className="w-8 h-8 text-zinc-400 mx-auto" />
             <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-              No staff members found
+              No {selectedStatus.toLowerCase()} staff members found
             </h4>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              Try adjusting your search criteria or tap "+" to enroll new staff.
+              {selectedStatus === 'Inactive' && !searchQuery && selectedDept === 'ALL'
+                ? 'All enrolled staff members are currently active.'
+                : 'Try adjusting your search criteria or switching tabs.'}
             </p>
           </div>
         ) : (
@@ -266,6 +301,8 @@ export const MobileStaffDirectoryView: React.FC<MobileStaffDirectoryViewProps> =
         <MobileStaffDetailSheet
           isOpen={Boolean(selectedStaff)}
           employee={selectedStaff}
+          currentMonth={currentMonth}
+          currentYear={currentYear}
           onClose={() => setSelectedStaff(null)}
           onEdit={(emp) => {
             setSelectedStaff(null);
