@@ -582,19 +582,22 @@ export const App: React.FC = () => {
   // Cloud & Staff Authentication Gate:
   if (!authenticatedMember) {
     const staffGate = (
-      <CloudStaffGate
-        onAuthenticated={(member, loadedCompanies) => {
-          setAuthenticatedMember(member);
-          if (loadedCompanies && loadedCompanies.length > 0) {
-            setCompaniesList(loadedCompanies);
-          }
-        }}
-        isDarkTheme={isDarkTheme}
-        onToggleTheme={toggleTheme}
-        isMobileView={isMobileViewport || isSimulatorMode}
-        isSimulatorMode={isSimulatorMode}
-        onToggleSimulator={(!isElectron && !isNativeApp) ? toggleSimulatorMode : undefined}
-      />
+      <>
+        <CloudStaffGate
+          onAuthenticated={(member, loadedCompanies) => {
+            setAuthenticatedMember(member);
+            if (loadedCompanies && loadedCompanies.length > 0) {
+              setCompaniesList(loadedCompanies);
+            }
+          }}
+          isDarkTheme={isDarkTheme}
+          onToggleTheme={toggleTheme}
+          isMobileView={isMobileViewport || isSimulatorMode}
+          isSimulatorMode={isSimulatorMode}
+          onToggleSimulator={(!isElectron && !isNativeApp) ? toggleSimulatorMode : undefined}
+        />
+        <AppUpdateBanner />
+      </>
     );
 
     if (isSimulatorMode) {
@@ -742,6 +745,7 @@ export const App: React.FC = () => {
           isReadOnly={isCloudOffline}
         />
         {lockScreenOverlay}
+        <AppUpdateBanner />
       </>
     );
 
