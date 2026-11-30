@@ -34,7 +34,7 @@ git tag -a v1.2.0-rc.1 -m "Beta test build v1.2.0-rc.1"
 git push origin v1.2.0-rc.1
 ```
 1. Open **GitHub → Releases** and find **Payroll Pro v1.2.0-rc.1 (Beta / Test)** (labeled **Pre-release**).
-2. Download `Payroll-Pro-Setup-1.2.0-rc.1.exe` onto your PC and `app-release.apk` onto your Android phone.
+2. Download `Payroll-Pro-Setup-1.2.0-rc.1.exe` onto your PC and `Payroll-Pro-1.2.0-rc.1.apk` onto your Android phone.
 3. Test login, Supabase sync, core payroll features, and **Restart to Update**.
 4. If you find a bug, fix it on `main` and cut `v1.2.0-rc.2`. Live users never see any of this.
 
@@ -49,7 +49,7 @@ Only after your `-rc` build passes on your real Windows PC and Android phone:
    git push origin v1.2.0
    ```
 2. Wait ~5 minutes for **both** GitHub Actions (**Release Desktop Build** and **Release Android APK**) to show green checkmarks.
-3. Go to **GitHub → Releases**, open the **Draft** for `v1.2.0`, confirm both the Windows `.exe` and `app-release.apk` are attached, and click **"Publish release"**.
+3. Go to **GitHub → Releases**, open the **Draft** for `v1.2.0`, confirm both the Windows `.exe` and `Payroll-Pro-1.2.0.apk` are attached, and click **"Publish release"**.
 4. All live PCs and Android phones now receive **one clean, verified update**.
 
 ---

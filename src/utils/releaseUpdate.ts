@@ -146,8 +146,8 @@ export async function checkForGithubReleaseUpdate(currentVersion: string): Promi
     const result = compareReleaseVersions(resolvedCurrent, latestVersion);
     const windowsInstallerUrl = exeInstallerAsset?.browser_download_url || `${releaseDownloadBase}/Payroll-Pro-Setup-${latestVersion}.exe`;
     const windowsPortableUrl = exePortableAsset?.browser_download_url || `${releaseDownloadBase}/Payroll-Pro-${latestVersion}.exe`;
-    const androidApkUrl = apkAsset?.browser_download_url || `${releaseDownloadBase}/app-release.apk`;
-    const androidBundleUrl = aabAsset?.browser_download_url || `${releaseDownloadBase}/app-release.aab`;
+    const androidApkUrl = apkAsset?.browser_download_url || `${releaseDownloadBase}/Payroll-Pro-${latestVersion}.apk`;
+    const androidBundleUrl = aabAsset?.browser_download_url || `${releaseDownloadBase}/Payroll-Pro-${latestVersion}.aab`;
 
     const isAndroidDevice = typeof navigator !== 'undefined' && (/android/i.test(navigator.userAgent) || Boolean((window as any).AndroidUpdater));
     const primaryAssetUrl = isAndroidDevice ? androidApkUrl : windowsInstallerUrl;

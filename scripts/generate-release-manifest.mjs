@@ -27,8 +27,8 @@ const manifest = {
       releaseNotesUrl: releaseUrl,
     },
     android: {
-      apk: `${releaseDownloadBase}/app-release.apk`,
-      bundle: `${releaseDownloadBase}/app-release.aab`,
+      apk: `${releaseDownloadBase}/Payroll-Pro-${version}.apk`,
+      bundle: `${releaseDownloadBase}/Payroll-Pro-${version}.aab`,
       installGuideUrl: releaseUrl,
     },
   },

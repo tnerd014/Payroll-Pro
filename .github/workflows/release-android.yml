@@ -100,11 +100,11 @@ jobs:
             echo "$KEYSTORE_BASE64" | base64 --decode > app/release.keystore
             export KEYSTORE_FILE="release.keystore"
             ./gradlew assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk ../release/app-release.apk
+            cp app/build/outputs/apk/release/app-release.apk "../release/Payroll-Pro-${{ steps.release_info.outputs.version }}.apk"
           else
             echo "No keystore secret provided, building debug APK..."
             ./gradlew assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk ../release/app-release.apk
+            cp app/build/outputs/apk/debug/app-debug.apk "../release/Payroll-Pro-${{ steps.release_info.outputs.version }}.apk"
           fi
 
       - name: Generate release manifest
@@ -121,7 +121,7 @@ jobs:
           draft: ${{ steps.release_info.outputs.is_draft == 'true' }}
           prerelease: ${{ steps.release_info.outputs.is_prerelease == 'true' }}
           files: |
-            release/app-release.apk
+            release/Payroll-Pro-${{ steps.release_info.outputs.version }}.apk
             release/latest.json
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

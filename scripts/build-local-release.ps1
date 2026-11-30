@@ -29,9 +29,10 @@ Write-Host "==> Syncing Capacitor Android project" -ForegroundColor Yellow
 npx cap sync android
 if (-not $?) { throw 'Capacitor sync failed' }
 
+$pkgVersion = (Get-Content (Join-Path $repoRoot 'package.json') -Raw | ConvertFrom-Json).version
 $androidDir = Join-Path $repoRoot 'android'
 $apkSource = Join-Path $androidDir 'app\build\outputs\apk\debug\app-debug.apk'
-$apkTarget = Join-Path $releaseDir 'app-release.apk'
+$apkTarget = Join-Path $releaseDir "Payroll-Pro-$pkgVersion.apk"
 
 if (-not (Test-Path $apkSource)) {
     Write-Host "==> Building Android APK" -ForegroundColor Yellow
