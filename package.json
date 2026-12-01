@@ -97,7 +97,7 @@
       "uninstallerIcon": "assets/icon.ico",
       "differentialPackage": false
     },
-    "compression": "normal"
+    "compression": "maximum"
   },
   "description": "Payroll Pro - Standalone HR and Statutory Payroll Software",
   "author": "Payroll Pro"

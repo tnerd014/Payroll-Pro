@@ -1,4 +1,5 @@
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { Readable } = require('stream');
@@ -12,6 +13,7 @@ let updateState = {
   releaseUrl: '',
   downloadUrl: '',
   downloadPath: '',
+  expectedSha512: '',
   downloadPercent: 0,
   message: '',
   restartRequired: false,
@@ -119,8 +121,8 @@ function createWindow() {
 
   // Security: Prevent in-app navigation to arbitrary external websites
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    const isAppUrl = isDev 
-      ? url.startsWith(devUrl) 
+    const isAppUrl = isDev
+      ? url.startsWith(devUrl)
       : url.startsWith('file:');
     if (!isAppUrl) {
       event.preventDefault();
@@ -158,11 +160,11 @@ if (!gotTheLock) {
     // Quiet background update check (5s after startup and every 4 hours in production)
     if (!isDev) {
       setTimeout(() => {
-        performUpdateCheck().catch(() => {});
+        performUpdateCheck().catch(() => { });
       }, 5000);
 
       setInterval(() => {
-        performUpdateCheck().catch(() => {});
+        performUpdateCheck().catch(() => { });
       }, 4 * 60 * 60 * 1000);
     }
   });
@@ -214,6 +216,7 @@ async function performUpdateCheck() {
   let latestVersion = '';
   let releaseUrl = `https://github.com/${GITHUB_REPO}/releases`;
   let assetUrl = '';
+  let expectedSha512 = '';
 
   // 1. Primary Strategy: Check static latest.yml on GitHub Releases (Rate-limit immune CDN)
   try {
@@ -224,6 +227,10 @@ async function performUpdateCheck() {
       const ymlText = await ymlRes.text();
       const versionMatch = ymlText.match(/version:\s*([^\r\n]+)/i);
       const pathMatch = ymlText.match(/(?:path|url):\s*([^\r\n]+\.exe)/i);
+      const sha512Match = ymlText.match(/sha512:\s*([^\r\n]+)/i);
+      if (sha512Match && sha512Match[1]) {
+        expectedSha512 = sha512Match[1].trim().replace(/^['"]|['"]$/g, '');
+      }
       if (versionMatch && versionMatch[1]) {
         latestVersion = normalizeVersion(versionMatch[1]);
         const assetName = pathMatch && pathMatch[1] ? pathMatch[1].trim() : `Payroll-Pro-Setup-${latestVersion}.exe`;
@@ -295,6 +302,7 @@ async function performUpdateCheck() {
       latestVersion,
       releaseUrl,
       downloadUrl: assetUrl,
+      expectedSha512,
       message: `Payroll Pro v${latestVersion} is available`,
     });
   }
@@ -305,6 +313,7 @@ async function performUpdateCheck() {
     latestVersion,
     releaseUrl,
     assetUrl,
+    sha512: expectedSha512,
     upToDate: result <= 0,
     updateAvailable,
   };
@@ -321,6 +330,190 @@ ipcMain.handle('check-for-updates', async () => {
   }
 });
 
+async function downloadSingleStream(downloadUrl, tempPath, onProgress) {
+  const response = await fetch(downloadUrl, {
+    redirect: 'follow',
+    headers: {
+      Accept: 'application/octet-stream',
+      'User-Agent': 'Payroll-Pro-Desktop-App',
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Download failed with HTTP ${response.status}.`);
+  }
+
+  const contentLength = Number(response.headers.get('content-length') || '0');
+  if (!response.body) {
+    throw new Error('Download response body is empty.');
+  }
+
+  const fileStream = fs.createWriteStream(tempPath);
+  const nodeStream = Readable.fromWeb(response.body);
+  let downloaded = 0;
+
+  nodeStream.on('data', (chunk) => {
+    downloaded += chunk.length;
+    onProgress(downloaded, contentLength);
+  });
+
+  await pipeline(nodeStream, fileStream);
+}
+
+/**
+ * Multi-connection segmented HTTP Range downloader (Brisk-style worker pool).
+ * Falls back to single-stream download if the server does not advertise byte ranges.
+ */
+async function downloadFastSegmented(downloadUrl, tempPath, onProgress) {
+  let probeRes;
+  try {
+    probeRes = await fetch(downloadUrl, {
+      method: 'HEAD',
+      redirect: 'follow',
+      headers: { 'User-Agent': 'Payroll-Pro-Desktop-App' },
+    });
+  } catch {
+    return downloadSingleStream(downloadUrl, tempPath, onProgress);
+  }
+
+  const totalBytes = Number(probeRes.headers.get('content-length') || '0');
+  const acceptRanges = (probeRes.headers.get('accept-ranges') || '').toLowerCase().includes('bytes');
+  const resolvedUrl = probeRes.url || downloadUrl;
+
+  if (!probeRes.ok || !acceptRanges || totalBytes < 8 * 1024 * 1024) {
+    return downloadSingleStream(resolvedUrl, tempPath, onProgress);
+  }
+
+  const CHUNK_SIZE = 4 * 1024 * 1024; // 4 MB segments
+  const MAX_CONCURRENCY = 6;
+  const MAX_RETRIES = 3;
+  const STALL_TIMEOUT_MS = 20000;
+
+  const chunks = [];
+  for (let start = 0; start < totalBytes; start += CHUNK_SIZE) {
+    chunks.push({ start, end: Math.min(start + CHUNK_SIZE - 1, totalBytes - 1) });
+  }
+
+  const fileHandle = await fs.promises.open(tempPath, 'w');
+  let nextIndex = 0;
+  let downloaded = 0;
+  let activeResolvedUrl = resolvedUrl;
+  let refreshPromise = null;
+
+  const refreshResolvedUrl = async () => {
+    if (!refreshPromise) {
+      refreshPromise = (async () => {
+        try {
+          const fresh = await fetch(downloadUrl, {
+            method: 'HEAD',
+            redirect: 'follow',
+            headers: { 'User-Agent': 'Payroll-Pro-Desktop-App' },
+          });
+          if (fresh.ok && fresh.url) {
+            activeResolvedUrl = fresh.url;
+          }
+        } finally {
+          refreshPromise = null;
+        }
+      })();
+    }
+    await refreshPromise;
+  };
+
+  const downloadChunk = async (chunk) => {
+    for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+      let chunkWritten = 0;
+      const controller = new AbortController();
+      let stallTimer = setTimeout(() => controller.abort(), STALL_TIMEOUT_MS);
+      const resetStallTimer = () => {
+        clearTimeout(stallTimer);
+        stallTimer = setTimeout(() => controller.abort(), STALL_TIMEOUT_MS);
+      };
+
+      try {
+        const res = await fetch(activeResolvedUrl, {
+          redirect: 'follow',
+          signal: controller.signal,
+          headers: {
+            Accept: 'application/octet-stream',
+            'User-Agent': 'Payroll-Pro-Desktop-App',
+            Range: `bytes=${chunk.start}-${chunk.end}`,
+          },
+        });
+
+        if (res.status === 401 || res.status === 403) {
+          controller.abort();
+          await refreshResolvedUrl();
+          throw new Error(`CDN URL expired (HTTP ${res.status}), refreshed`);
+        }
+
+        if (res.status !== 206) {
+          controller.abort();
+          throw new Error(`Expected HTTP 206 Partial Content, got ${res.status}`);
+        }
+        if (!res.body) {
+          throw new Error('Empty segment body');
+        }
+
+        const expectedBytes = chunk.end - chunk.start + 1;
+        let writeOffset = chunk.start;
+        for await (const rawBuf of res.body) {
+          resetStallTimer();
+          const buf = Buffer.isBuffer(rawBuf) ? rawBuf : Buffer.from(rawBuf);
+          await fileHandle.write(buf, 0, buf.length, writeOffset);
+          writeOffset += buf.length;
+          chunkWritten += buf.length;
+          downloaded += buf.length;
+          onProgress(downloaded, totalBytes);
+        }
+
+        clearTimeout(stallTimer);
+        if (chunkWritten !== expectedBytes) {
+          throw new Error(`Incomplete segment: got ${chunkWritten} of ${expectedBytes} bytes`);
+        }
+        return;
+      } catch (err) {
+        clearTimeout(stallTimer);
+        downloaded = Math.max(0, downloaded - chunkWritten);
+        if (attempt === MAX_RETRIES) throw err;
+        await new Promise((r) => setTimeout(r, 400 * attempt));
+      }
+    }
+  };
+
+  let segmentedError = null;
+  try {
+    const workerCount = Math.min(MAX_CONCURRENCY, chunks.length);
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (nextIndex < chunks.length) {
+          const chunk = chunks[nextIndex++];
+          await downloadChunk(chunk);
+        }
+      })
+    );
+  } catch (err) {
+    segmentedError = err;
+  } finally {
+    await fileHandle.close();
+  }
+
+  if (segmentedError) {
+    try { fs.unlinkSync(tempPath); } catch {}
+    return downloadSingleStream(downloadUrl, tempPath, onProgress);
+  }
+}
+
+function computeFileSha512(filePath) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha512');
+    const stream = fs.createReadStream(filePath);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('end', () => resolve(hash.digest('base64')));
+    stream.on('error', reject);
+  });
+}
+
 ipcMain.handle('download-update', async (_, options = {}) => {
   try {
     const downloadUrl = options.downloadUrl || options.assetUrl || updateState.downloadUrl;
@@ -328,6 +521,7 @@ ipcMain.handle('download-update', async (_, options = {}) => {
       return { success: false, error: 'No installer URL was supplied for the update.' };
     }
 
+    const expectedSha512 = options.sha512 || updateState.expectedSha512 || '';
     const targetVersion = options.latestVersion || updateState.latestVersion || app.getVersion();
     const updateDir = path.join(app.getPath('userData'), 'updates');
     if (!fs.existsSync(updateDir)) {
@@ -337,10 +531,18 @@ ipcMain.handle('download-update', async (_, options = {}) => {
     const finalPath = path.join(updateDir, `Payroll-Pro-Setup-${targetVersion}.exe`);
     const tempPath = path.join(updateDir, `Payroll-Pro-Setup-${targetVersion}.exe.part`);
 
-    // If already fully downloaded and valid (>25MB), reuse it
+    // If already fully downloaded and valid (>25MB and matching sha512 if known), reuse it
     if (fs.existsSync(finalPath)) {
       const stats = fs.statSync(finalPath);
-      if (stats.size > 25 * 1024 * 1024) {
+      let isReusable = stats.size > 25 * 1024 * 1024;
+      if (isReusable && expectedSha512) {
+        const actualHash = await computeFileSha512(finalPath);
+        if (actualHash !== expectedSha512) {
+          isReusable = false;
+          try { fs.unlinkSync(finalPath); } catch {}
+        }
+      }
+      if (isReusable) {
         emitUpdateState({
           status: 'downloaded',
           version: app.getVersion(),
@@ -357,7 +559,7 @@ ipcMain.handle('download-update', async (_, options = {}) => {
     }
 
     if (fs.existsSync(tempPath)) {
-      try { fs.unlinkSync(tempPath); } catch {}
+      try { fs.unlinkSync(tempPath); } catch { }
     }
 
     emitUpdateState({
@@ -372,32 +574,10 @@ ipcMain.handle('download-update', async (_, options = {}) => {
       restartRequired: false,
     });
 
-    const response = await fetch(downloadUrl, {
-      redirect: 'follow',
-      headers: {
-        Accept: 'application/octet-stream',
-        'User-Agent': 'Payroll-Pro-Desktop-App',
-      },
-    });
-
-    if (!response.ok) {
-      throw new Error(`Download failed with HTTP ${response.status}.`);
-    }
-
-    const contentLength = Number(response.headers.get('content-length') || '0');
-    if (!response.body) {
-      throw new Error('Download response body is empty.');
-    }
-
-    const fileStream = fs.createWriteStream(tempPath);
-    const nodeStream = Readable.fromWeb(response.body);
-
-    let downloaded = 0;
     let lastEmitPercent = -1;
     let lastEmitTime = 0;
 
-    nodeStream.on('data', (chunk) => {
-      downloaded += chunk.length;
+    await downloadFastSegmented(downloadUrl, tempPath, (downloaded, contentLength) => {
       const now = Date.now();
       const percent = contentLength > 0
         ? Math.min(100, Math.max(0, Math.round((downloaded / contentLength) * 100)))
@@ -421,8 +601,6 @@ ipcMain.handle('download-update', async (_, options = {}) => {
       }
     });
 
-    await pipeline(nodeStream, fileStream);
-
     // Verify file integrity
     const fileStats = fs.statSync(tempPath);
     if (fileStats.size < 20 * 1024 * 1024) {
@@ -430,8 +608,16 @@ ipcMain.handle('download-update', async (_, options = {}) => {
       throw new Error(`Downloaded installer appears corrupted (${(fileStats.size / (1024 * 1024)).toFixed(1)}MB).`);
     }
 
+    if (expectedSha512) {
+      const actualSha512 = await computeFileSha512(tempPath);
+      if (actualSha512 !== expectedSha512) {
+        fs.unlinkSync(tempPath);
+        throw new Error('Downloaded installer failed SHA-512 integrity verification.');
+      }
+    }
+
     if (fs.existsSync(finalPath)) {
-      try { fs.unlinkSync(finalPath); } catch {}
+      try { fs.unlinkSync(finalPath); } catch { }
     }
     fs.renameSync(tempPath, finalPath);
 
@@ -488,7 +674,7 @@ function launchDetachedProcess(command, args) {
           settled = true;
           try {
             child.unref();
-          } catch {}
+          } catch { }
           resolve({ success: true });
         }
       });
@@ -665,7 +851,7 @@ async function renderHtmlToPdfBuffer(htmlContent) {
 ipcMain.handle('test-smtp-connection', async (event, config) => {
   try {
     const dns = require('dns');
-    try { dns.setDefaultResultOrder('ipv4first'); } catch (e) {}
+    try { dns.setDefaultResultOrder('ipv4first'); } catch (e) { }
 
     const nodemailer = require('nodemailer');
     const port = Number(config.port) || 587;
