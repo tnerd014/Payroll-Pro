@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Plus,
   Search,
@@ -23,7 +23,8 @@ import {
   Lock,
   SkipForward,
   RotateCcw,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Filter
 } from 'lucide-react';
 import { Employee, EmployeeLoan, LoanType, LoanStatus, CalculatedPayrollItem, CompanyProfile, TeamMember } from '../../types';
 import { formatNaira, formatDate } from '../../engine/payePensionEngine';
@@ -129,7 +130,7 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
     try {
       const stored = localStorage.getItem('payroll_pro_table_compact');
       if (stored !== null) return stored === 'true';
-    } catch {}
+    } catch { }
     return true; // Default to Compact on all tables
   });
 
@@ -138,7 +139,7 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
       const next = !prev;
       try {
         localStorage.setItem('payroll_pro_table_compact', String(next));
-      } catch {}
+      } catch { }
       return next;
     });
   };
@@ -152,9 +153,22 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
     setCurrentPage(1);
   }, [searchQuery, filterType, filterStatus, sortOption]);
 
-  // 3-dot dropdown menu state
+  // 3-dot dropdown menu & mobile filter popover state
   const [activeMenuLoanId, setActiveMenuLoanId] = useState<string | null>(null);
   const [menuCoords, setMenuCoords] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
+  const [showFilterPopover, setShowFilterPopover] = useState(false);
+  const filterPopoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showFilterPopover) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (filterPopoverRef.current && !filterPopoverRef.current.contains(e.target as Node)) {
+        setShowFilterPopover(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [showFilterPopover]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -889,32 +903,32 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
 
       {/* ── Stat Cards ── */}
       {showStats && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 animate-in fade-in duration-150">
-          <div className="app-surface-card bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-lg p-3">
-            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block">Total Disbursed</span>
-            <div className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 font-mono mt-0.5">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3 animate-in fade-in duration-150">
+          <div className="min-w-0 overflow-hidden app-surface-card bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-lg p-3">
+            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block truncate">Total Disbursed</span>
+            <div className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 font-mono tabular-nums mt-0.5 truncate" title={formatNaira(stats.totalDisbursed)}>
               {formatNaira(stats.totalDisbursed)}
             </div>
           </div>
 
-          <div className="app-surface-card bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-lg p-3">
-            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block">Total Repaid</span>
-            <div className="app-money-text text-lg font-semibold tracking-tight text-emerald-600 dark:text-emerald-400 font-mono mt-0.5">
+          <div className="min-w-0 overflow-hidden app-surface-card bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-lg p-3">
+            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block truncate">Total Repaid</span>
+            <div className="app-money-text text-[clamp(0.95rem,1.8vw,1.15rem)] font-semibold tracking-tight text-emerald-600 dark:text-emerald-400 font-mono tabular-nums mt-0.5 truncate" title={formatNaira(stats.totalRepaid)}>
               {formatNaira(stats.totalRepaid)}
             </div>
           </div>
 
-          <div className="app-surface-card bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-lg p-3">
-            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block">Active Balance</span>
-            <div className="text-lg font-semibold tracking-tight text-amber-600 dark:text-amber-400 font-mono mt-0.5">
+          <div className="min-w-0 overflow-hidden app-surface-card bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-lg p-3">
+            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block truncate">Active Balance</span>
+            <div className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-semibold tracking-tight text-amber-600 dark:text-amber-400 font-mono tabular-nums mt-0.5 truncate" title={formatNaira(stats.activeOutstanding)}>
               {formatNaira(stats.activeOutstanding)}
             </div>
           </div>
 
-          <div className="app-surface-card bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-lg p-3">
-            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block">Active Borrowers</span>
-            <div className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 font-mono mt-0.5">
-              {stats.activeBorrowersCount} Staff
+          <div className="min-w-0 overflow-hidden app-surface-card bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-lg p-3">
+            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block truncate">Active Borrowers</span>
+            <div className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 font-mono tabular-nums mt-0.5 truncate">
+              {stats.activeBorrowersCount} <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">Staff</span>
             </div>
           </div>
         </div>
@@ -929,8 +943,8 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
       )}
 
       {/* ── Search & Filters ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="relative flex-1 max-w-sm">
+      <div className="flex items-center justify-between gap-2">
+        <div className="relative flex-1 min-w-0 max-w-sm">
           <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 dark:text-zinc-400" />
           <input
             type="text"
@@ -950,7 +964,73 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* Compact Filter Popover on narrow screens (< xl) */}
+          <div className="relative xl:hidden" ref={filterPopoverRef}>
+            <button
+              type="button"
+              onClick={() => setShowFilterPopover(v => !v)}
+              className={`relative w-8 h-8 rounded-md border flex items-center justify-center transition cursor-pointer ${
+                showFilterPopover || filterType !== 'All' || filterStatus !== 'All' || sortOption !== 'date-desc'
+                  ? 'app-active-tab bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 border-transparent'
+                  : 'app-surface-card border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/40'
+              }`}
+              title="Filter & Sort"
+              aria-label="Filter & Sort"
+            >
+              <Filter className="w-3.5 h-3.5" />
+              {(filterType !== 'All' || filterStatus !== 'All' || sortOption !== 'date-desc') && (
+                <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-amber-500" />
+              )}
+            </button>
+
+            {showFilterPopover && (
+              <div className="app-surface-card absolute right-0 top-full mt-1.5 w-60 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xl p-3 z-40 space-y-2.5 text-xs">
+                <div>
+                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1">Type</label>
+                  <select
+                    value={filterType}
+                    onChange={(e) => setFilterType(e.target.value as any)}
+                    className="app-subtle-surface w-full h-8 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none cursor-pointer"
+                  >
+                    <option value="All">All Types</option>
+                    <option value="Staff Loan">Staff Loan</option>
+                    <option value="Salary Advance">Salary Advance</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1">Status</label>
+                  <select
+                    value={filterStatus}
+                    onChange={(e) => setFilterStatus(e.target.value as any)}
+                    className="app-subtle-surface w-full h-8 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none cursor-pointer"
+                  >
+                    <option value="All">All Statuses</option>
+                    <option value="Active">Active</option>
+                    <option value="Paused">Paused</option>
+                    <option value="Paid">Fully Paid</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1">Sort</label>
+                  <select
+                    value={sortOption}
+                    onChange={(e) => setSortOption(e.target.value as any)}
+                    className="app-subtle-surface w-full h-8 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none cursor-pointer"
+                  >
+                    <option value="date-desc">Newest Date First</option>
+                    <option value="date-asc">Oldest Date First</option>
+                    <option value="name-asc">Staff Name (A–Z)</option>
+                    <option value="principal-desc">Highest Principal</option>
+                    <option value="balance-desc">Highest Balance</option>
+                  </select>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Inline Selects on wide desktop (xl+) */}
+          <div className="hidden xl:flex items-center gap-2">
           <select
             value={filterType}
             onChange={(e) => setFilterType(e.target.value as any)}
@@ -985,31 +1065,33 @@ export const LoansAdvancesView: React.FC<LoansAdvancesViewProps> = ({
             <option value="principal-desc" className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">Sort: Highest Principal</option>
             <option value="balance-desc" className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">Sort: Highest Balance</option>
           </select>
+          </div>
 
           {/* Table Density Switcher */}
           <button
             type="button"
             onClick={toggleCompactMode}
-            className={`h-8 px-2.5 rounded-md border text-xs font-medium flex items-center gap-1 transition cursor-pointer ${
-              isCompactMode 
-                ? 'app-active-tab bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 border-transparent' 
-                : 'app-surface-card border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/40'
-            }`}
+            className={`w-8 h-8 xl:w-auto xl:px-2.5 rounded-md border text-xs font-medium flex items-center justify-center xl:gap-1.5 transition cursor-pointer shrink-0 ${isCompactMode
+              ? 'app-active-tab bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 border-transparent'
+              : 'app-surface-card border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/40'
+              }`}
             title="Toggle table row density"
+            aria-label="Toggle table row density"
           >
-            <SlidersHorizontal className="w-3 h-3" />
-            <span>{isCompactMode ? 'Compact' : 'Comfortable'}</span>
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">{isCompactMode ? 'Compact' : 'Comfortable'}</span>
           </button>
 
           {/* Toggle Stats for More Table Room */}
           <button
             type="button"
             onClick={() => setShowStats(!showStats)}
-            className="app-surface-card h-8 flex items-center gap-1.5 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-md px-2.5 text-xs font-medium transition cursor-pointer shadow-2xs"
+            className="app-surface-card w-8 h-8 xl:w-auto xl:px-2.5 flex items-center justify-center xl:gap-1.5 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-md text-xs font-medium transition cursor-pointer shadow-2xs shrink-0"
             title={showStats ? "Hide summary stats to maximize table room" : "Show summary stats"}
+            aria-label={showStats ? "Hide summary stats" : "Show summary stats"}
           >
             {showStats ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            <span>{showStats ? "Hide Stats" : "Show Stats"}</span>
+            <span className="hidden xl:inline">{showStats ? "Hide Stats" : "Show Stats"}</span>
           </button>
         </div>
       </div>

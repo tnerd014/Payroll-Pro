@@ -68,6 +68,52 @@ export const App: React.FC = () => {
   const pinInputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => {
+    const isColorDark = (cssColor: string): boolean | null => {
+      const m = cssColor.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+      if (!m) return null;
+      const alpha = m[4] !== undefined ? Number(m[4]) : 1;
+      if (alpha < 0.15) return null; // transparent — fall back to parent/body
+      const r = Number(m[1]);
+      const g = Number(m[2]);
+      const b = Number(m[3]);
+      const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+      return luminance < 140;
+    };
+
+    const syncOverlayTheme = () => {
+      const electronAPI = (window as any).electronAPI;
+      if (!electronAPI?.setTitleBarOverlay) return;
+      const headerEl = document.querySelector('header');
+      const headerDark = headerEl ? isColorDark(getComputedStyle(headerEl).backgroundColor) : null;
+      const bodyDark = isColorDark(getComputedStyle(document.body).backgroundColor);
+      const isDarkHeader =
+        headerDark !== null
+          ? headerDark
+          : bodyDark !== null
+            ? bodyDark
+            : document.documentElement.classList.contains('dark');
+
+      electronAPI.setTitleBarOverlay({
+        color: '#00000000',
+        symbolColor: isDarkHeader ? '#e4e4e7' : '#18181b',
+        height: 36,
+      });
+    };
+
+    const rafSync = () => requestAnimationFrame(syncOverlayTheme);
+    rafSync();
+
+    const rootObserver = new MutationObserver(rafSync);
+    rootObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+    const bodyObserver = new MutationObserver(rafSync);
+    bodyObserver.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'], childList: true });
+    return () => {
+      rootObserver.disconnect();
+      bodyObserver.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
     if (!isScreenLocked) return;
     setLockClock(new Date());
     setLockError(null);

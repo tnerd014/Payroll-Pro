@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   windowMinimize: () => ipcRenderer.send('window-minimize'),
   windowMaximize: () => ipcRenderer.send('window-maximize'),
   windowClose: () => ipcRenderer.send('window-close'),
+  setTitleBarOverlay: (options) => ipcRenderer.send('set-title-bar-overlay', options),
   toggleFullScreen: () => ipcRenderer.send('window-toggle-fullscreen'),
   reload: () => ipcRenderer.send('window-reload'),
   forceReload: () => ipcRenderer.send('window-force-reload'),

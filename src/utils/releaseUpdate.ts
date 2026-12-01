@@ -16,7 +16,7 @@ export interface GitHubReleaseCheckResult {
 }
 
 export const GITHUB_REPO = 'tnerd014/Payroll-Pro';
-export const DEFAULT_APP_VERSION = '1.1.7';
+export const DEFAULT_APP_VERSION = '1.1.8';
 
 export function normalizeReleaseVersion(value: string): string {
   return String(value || '').trim().replace(/^v/i, '');
@@ -194,4 +194,52 @@ export function openExternalReleaseLink(url?: string): void {
       window.location.href = url;
     }
   }
+}
+
+/**
+ * Formats live download telemetry into a compact, single-line summary.
+ */
+export function formatDownloadTelemetry(state: {
+  downloadedBytes?: number;
+  totalBytes?: number;
+  speedBytesPerSec?: number;
+  etaSeconds?: number | null;
+  activeConnections?: number;
+  maxConnections?: number;
+}): { sizeText: string; summaryLine: string } {
+  const downloaded = Number(state.downloadedBytes || 0);
+  const total = Number(state.totalBytes || 0);
+  const speed = Number(state.speedBytesPerSec || 0);
+  const eta = state.etaSeconds;
+  const active = Number(state.activeConnections || 0);
+  const max = Number(state.maxConnections || 0);
+
+  const toMb = (b: number) => `${(b / (1024 * 1024)).toFixed(1)} MB`;
+  const sizeText = total > 0 ? `${(downloaded / (1024 * 1024)).toFixed(1)} / ${toMb(total)}` : '';
+
+  const parts: string[] = [];
+  if (speed > 0) {
+    parts.push(
+      speed >= 1024 * 1024
+        ? `${(speed / (1024 * 1024)).toFixed(1)} MB/s`
+        : `${Math.round(speed / 1024)} KB/s`
+    );
+  }
+  if (typeof eta === 'number' && eta >= 0) {
+    if (eta >= 60) {
+      const mins = Math.floor(eta / 60);
+      const secs = eta % 60;
+      parts.push(secs > 0 ? `${mins}m ${secs}s left` : `${mins}m left`);
+    } else {
+      parts.push(`${eta}s left`);
+    }
+  }
+  if (max > 0) {
+    parts.push(`${active}/${max} conn`);
+  }
+
+  return {
+    sizeText,
+    summaryLine: parts.join(' · '),
+  };
 }

@@ -52,7 +52,7 @@ import {
   EmployeeAbsenceRecord
 } from '../../types';
 import { checkRealConnectivity, getSavedCloudConfig, isStandaloneOfflineMode } from '../../services/supabaseClient';
-import { checkForGithubReleaseUpdate, openExternalReleaseLink } from '../../utils/releaseUpdate';
+import { checkForGithubReleaseUpdate, formatDownloadTelemetry, openExternalReleaseLink } from '../../utils/releaseUpdate';
 import appLogo from '../../../assets/icon.png';
 
 interface DesktopTitleBarProps {
@@ -183,7 +183,7 @@ export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
 
   const [hasPendingSync, setHasPendingSync] = useState(false);
   const [appVersion, setAppVersion] = useState('v1.0.9');
-  const [updateState, setUpdateState] = useState<{ status: string; downloadPercent: number; latestVersion: string; message: string; restartRequired: boolean; downloadPath: string; downloadUrl: string; releaseUrl: string; }>({
+  const [updateState, setUpdateState] = useState<{ status: string; downloadPercent: number; downloadedBytes?: number; totalBytes?: number; speedBytesPerSec?: number; etaSeconds?: number | null; activeConnections?: number; maxConnections?: number; latestVersion: string; message: string; restartRequired: boolean; downloadPath: string; downloadUrl: string; releaseUrl: string; }>({
     status: 'idle',
     downloadPercent: 0,
     latestVersion: '',
@@ -888,20 +888,28 @@ export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
                 )}
               </button>
 
-              {updateState.status === 'downloading' && (
-                <div className="px-3 pb-2">
-                  <div className="mb-1 flex items-center justify-between text-[10px] text-zinc-500 dark:text-zinc-400">
-                    <span>{updateState.message || 'Downloading update…'}</span>
-                    <span>{updateState.downloadPercent}%</span>
+              {updateState.status === 'downloading' && (() => {
+                const { sizeText, summaryLine } = formatDownloadTelemetry(updateState);
+                return (
+                  <div className="px-3 pb-2">
+                    <div className="mb-1 flex items-center justify-between text-[10px] text-zinc-500 dark:text-zinc-400">
+                      <span className="truncate">{sizeText || updateState.message || 'Downloading update…'}</span>
+                      <span className="font-mono ml-2 shrink-0">{updateState.downloadPercent}%</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                      <div
+                        className="h-full rounded-full bg-emerald-500 transition-all duration-200"
+                        style={{ width: `${Math.max(0, Math.min(100, updateState.downloadPercent))}%` }}
+                      />
+                    </div>
+                    {summaryLine && (
+                      <div className="mt-1 text-[9.5px] font-mono text-zinc-400 dark:text-zinc-500 truncate">
+                        {summaryLine}
+                      </div>
+                    )}
                   </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-                    <div
-                      className="h-full rounded-full bg-emerald-500 transition-all duration-200"
-                      style={{ width: `${Math.max(0, Math.min(100, updateState.downloadPercent))}%` }}
-                    />
-                  </div>
-                </div>
-              )}
+                );
+              })()}
 
               {(updateState.restartRequired || updateState.status === 'downloaded') && (
                 <div className="border-t border-zinc-100 px-3 py-2 dark:border-zinc-800">
@@ -1245,34 +1253,9 @@ export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
           {isDarkTheme ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
         </button>
 
-        {/* Native Window Controls - Only shown when running in Electron desktop */}
+        {/* Spacer for native Windows titleBarOverlay controls */}
         {Boolean((window as any).electronAPI) && (
-          <div
-            className="flex items-center ml-1 border-l border-zinc-200 dark:border-zinc-800 pl-1"
-            style={{ WebkitAppRegion: "no-drag", borderColor: 'var(--theme-header-border)' } as any}
-          >
-            <button 
-              onClick={() => (window as any).electronAPI?.windowMinimize?.()}
-              className="w-6 h-6 flex items-center justify-center rounded transition cursor-pointer"
-              title="Minimize"
-            >
-              <Minus className="w-3 h-3" />
-            </button>
-            <button 
-              onClick={() => (window as any).electronAPI?.windowMaximize?.()}
-              className="w-6 h-6 flex items-center justify-center rounded transition cursor-pointer"
-              title="Maximize"
-            >
-              <Square className="w-2.5 h-2.5" />
-            </button>
-            <button 
-              onClick={() => (window as any).electronAPI?.windowClose?.()}
-              className="w-6 h-6 flex items-center justify-center rounded hover:bg-rose-500 hover:text-white transition cursor-pointer"
-              title="Close"
-            >
-              <X className="w-3 h-3" />
-            </button>
-          </div>
+          <div className="w-[138px] shrink-0" aria-hidden="true" />
         )}
 
       </div>

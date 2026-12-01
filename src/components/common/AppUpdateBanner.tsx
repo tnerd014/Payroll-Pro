@@ -8,6 +8,7 @@ import {
   ExternalLink,
   AlertCircle
 } from 'lucide-react';
+import { formatDownloadTelemetry } from '../../utils/releaseUpdate';
 
 export interface AppUpdateState {
   status: 'idle' | 'available' | 'downloading' | 'downloaded' | 'error';
@@ -17,6 +18,12 @@ export interface AppUpdateState {
   downloadUrl: string;
   downloadPath: string;
   downloadPercent: number;
+  downloadedBytes?: number;
+  totalBytes?: number;
+  speedBytesPerSec?: number;
+  etaSeconds?: number | null;
+  activeConnections?: number;
+  maxConnections?: number;
   message: string;
   restartRequired: boolean;
 }
@@ -280,33 +287,37 @@ export const AppUpdateBanner: React.FC = () => {
         )}
 
         {/* STATE 2: Downloading Progress */}
-        {updateState.status === 'downloading' && (
-          <div className="space-y-2.5 pt-1">
-            <div className="flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2">
-                <RotateCw className="w-3.5 h-3.5 text-blue-500 animate-spin" />
-                <span className="font-bold tracking-tight">
-                  Downloading v{updateState.latestVersion}
+        {updateState.status === 'downloading' && (() => {
+          const { sizeText, summaryLine } = formatDownloadTelemetry(updateState);
+          const metaLine = [sizeText, summaryLine].filter(Boolean).join(' · ');
+          return (
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center gap-2">
+                  <RotateCw className="w-3.5 h-3.5 text-blue-500 animate-spin" />
+                  <span className="font-bold tracking-tight">
+                    Downloading v{updateState.latestVersion}
+                  </span>
+                </div>
+                <span className="font-mono font-semibold text-blue-600 dark:text-blue-400">
+                  {updateState.downloadPercent}%
                 </span>
               </div>
-              <span className="font-mono font-semibold text-blue-600 dark:text-blue-400">
-                {updateState.downloadPercent}%
-              </span>
-            </div>
 
-            {/* Animated Gradient Progress Bar */}
-            <div className="w-full bg-zinc-100 dark:bg-zinc-800 h-2 rounded-full overflow-hidden p-0.5">
-              <div 
-                className="h-full bg-gradient-to-r from-blue-500 via-indigo-500 to-emerald-500 rounded-full transition-all duration-150 ease-out shadow-xs animate-pulse"
-                style={{ width: `${Math.max(updateState.downloadPercent, 4)}%` }}
-              />
-            </div>
+              {/* Animated Gradient Progress Bar */}
+              <div className="w-full bg-zinc-100 dark:bg-zinc-800 h-2 rounded-full overflow-hidden p-0.5">
+                <div 
+                  className="h-full bg-gradient-to-r from-blue-500 via-indigo-500 to-emerald-500 rounded-full transition-all duration-150 ease-out shadow-xs animate-pulse"
+                  style={{ width: `${Math.max(updateState.downloadPercent, 4)}%` }}
+                />
+              </div>
 
-            <p className="text-[10px] text-zinc-400 dark:text-zinc-500">
-              You can keep working while the update downloads in the background.
-            </p>
-          </div>
-        )}
+              <p className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 truncate">
+                {metaLine || 'You can keep working while the update downloads in the background.'}
+              </p>
+            </div>
+          );
+        })()}
 
         {/* STATE 3: Download Complete - Prompt to Restart */}
         {updateState.status === 'downloaded' && (

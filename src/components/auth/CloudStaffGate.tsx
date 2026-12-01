@@ -907,32 +907,7 @@ export const CloudStaffGate: React.FC<CloudStaffGateProps> = ({
             )}
 
             {isElectron && (
-              <div
-                className="flex items-center ml-1 border-l border-zinc-200 dark:border-zinc-800 pl-1"
-                style={{ borderColor: 'var(--theme-header-border)' }}
-              >
-                <button
-                  onClick={() => (window as any).electronAPI?.windowMinimize?.()}
-                  className="w-6 h-6 flex items-center justify-center rounded transition cursor-pointer"
-                  title="Minimize"
-                >
-                  <Minus className="w-3 h-3" />
-                </button>
-                <button
-                  onClick={() => (window as any).electronAPI?.windowMaximize?.()}
-                  className="w-6 h-6 flex items-center justify-center rounded transition cursor-pointer"
-                  title="Maximize"
-                >
-                  <Square className="w-2.5 h-2.5" />
-                </button>
-                <button
-                  onClick={() => (window as any).electronAPI?.windowClose?.()}
-                  className="w-6 h-6 flex items-center justify-center rounded hover:bg-rose-500 hover:text-white transition cursor-pointer"
-                  title="Close"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
+              <div className="w-[138px] shrink-0" aria-hidden="true" />
             )}
           </div>
         </header>

@@ -563,14 +563,14 @@ export const AbsenceLogView: React.FC<AbsenceLogViewProps> = ({
       <div className="space-y-4">
       {/* Minimalist Stat Cards (Desktop Only - Hidden on Mobile) */}
       {showStats && (
-        <div className="hidden sm:grid grid-cols-1 sm:grid-cols-3 gap-3 animate-in fade-in duration-150">
+        <div className="hidden sm:grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3 animate-in fade-in duration-150">
           {/* Card 1: Days Docked */}
-          <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200/80 dark:border-zinc-800 rounded-lg p-3.5 flex flex-col justify-between">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200/80 dark:border-zinc-800 rounded-lg p-3.5 flex flex-col justify-between">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
               Days Docked ({filterMonth === 'ALL' ? (filterYear === 'ALL' ? 'All Time' : filterYear) : (MONTHS.find(m => m.key.toLowerCase() === filterMonth.toLowerCase())?.label || monthLabel)})
             </span>
-            <div className="text-xl sm:text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 font-mono mt-1.5 mb-2">
-              {totalDaysDocked} {totalDaysDocked === 1 ? 'day' : 'days'}
+            <div className="text-[clamp(1.05rem,2vw,1.35rem)] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 font-mono tabular-nums mt-1.5 mb-2 truncate">
+              {totalDaysDocked} <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">{totalDaysDocked === 1 ? 'day' : 'days'}</span>
             </div>
             <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate pt-1.5 border-t border-zinc-100 dark:border-zinc-800/60">
               <span>{monthLabel} {selectedYear} &bull; working days basis</span>
@@ -578,11 +578,11 @@ export const AbsenceLogView: React.FC<AbsenceLogViewProps> = ({
           </div>
 
           {/* Card 2: Unpaid Deductions */}
-          <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200/80 dark:border-zinc-800 rounded-lg p-3.5 flex flex-col justify-between">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200/80 dark:border-zinc-800 rounded-lg p-3.5 flex flex-col justify-between">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
               Unpaid Deductions
             </span>
-            <div className="text-xl sm:text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 font-mono mt-1.5 mb-2">
+            <div className="text-[clamp(1.05rem,2vw,1.35rem)] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 font-mono tabular-nums mt-1.5 mb-2 truncate" title={formatNaira(totalDeductions)}>
               {formatNaira(totalDeductions)}
             </div>
             <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate pt-1.5 border-t border-zinc-100 dark:border-zinc-800/60">
@@ -591,12 +591,12 @@ export const AbsenceLogView: React.FC<AbsenceLogViewProps> = ({
           </div>
 
           {/* Card 3: Affected Staff */}
-          <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200/80 dark:border-zinc-800 rounded-lg p-3.5 flex flex-col justify-between">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200/80 dark:border-zinc-800 rounded-lg p-3.5 flex flex-col justify-between">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
               Affected Staff
             </span>
-            <div className="text-xl sm:text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 font-mono mt-1.5 mb-2">
-              {affectedStaffCount} {affectedStaffCount === 1 ? 'employee' : 'employees'}
+            <div className="text-[clamp(1.05rem,2vw,1.35rem)] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 font-mono tabular-nums mt-1.5 mb-2 truncate">
+              {affectedStaffCount} <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">{affectedStaffCount === 1 ? 'employee' : 'employees'}</span>
             </div>
             <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate pt-1.5 border-t border-zinc-100 dark:border-zinc-800/60">
               <span>{employees.length > 0 ? `${((affectedStaffCount / employees.length) * 100).toFixed(0)}% of total team` : '0% of total team'}</span>
@@ -626,26 +626,28 @@ export const AbsenceLogView: React.FC<AbsenceLogViewProps> = ({
           <button
             type="button"
             onClick={toggleCompactMode}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border transition cursor-pointer shrink-0 ${
+            className={`w-8 h-8 xl:w-auto xl:px-2.5 flex items-center justify-center xl:gap-1.5 rounded-md text-xs font-medium border transition cursor-pointer shrink-0 ${
               isCompactMode 
                 ? 'app-active-tab shadow-xs' 
                 : 'bg-white dark:bg-zinc-900 app-surface-card border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
             }`}
             title={isCompactMode ? "Compact table density active (Click for comfortable)" : "Comfortable table density active (Click for compact)"}
+            aria-label={isCompactMode ? "Switch to comfortable density" : "Switch to compact density"}
           >
             <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-            <span>{isCompactMode ? 'Compact' : 'Comfortable'}</span>
+            <span className="hidden xl:inline">{isCompactMode ? 'Compact' : 'Comfortable'}</span>
           </button>
 
           {/* Toggle Stats for More Table Room */}
           <button
             type="button"
             onClick={() => setShowStats(!showStats)}
-            className="flex items-center gap-1.5 bg-white dark:bg-zinc-900 app-surface-card border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-md px-2.5 py-1.5 text-xs font-medium transition cursor-pointer shadow-2xs shrink-0"
+            className="w-8 h-8 xl:w-auto xl:px-2.5 flex items-center justify-center xl:gap-1.5 bg-white dark:bg-zinc-900 app-surface-card border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-md text-xs font-medium transition cursor-pointer shadow-2xs shrink-0"
             title={showStats ? "Hide summary stats to maximize table room" : "Show summary stats"}
+            aria-label={showStats ? "Hide summary stats" : "Show summary stats"}
           >
             {showStats ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            <span>{showStats ? "Hide Stats" : "Show Stats"}</span>
+            <span className="hidden xl:inline">{showStats ? "Hide Stats" : "Show Stats"}</span>
           </button>
         </div>
       </div>

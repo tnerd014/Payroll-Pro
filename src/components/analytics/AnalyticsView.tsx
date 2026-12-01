@@ -1416,9 +1416,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       
       {/* Top Header - Pinned above scroll container so the vertical scrollbar starts below this header */}
       <div className="relative shrink-0 bg-[#fbfbfb] dark:bg-[#09090b] app-shell-bg border-b border-zinc-200 dark:border-zinc-800 px-6 pt-3.5 pb-3 md:px-8 z-30">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 flex-wrap min-w-0">
-            <h1 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight shrink-0">
+            <h1 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
               Payroll Analytics &amp; Statutory Reports
             </h1>
             <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 shrink-0">
@@ -2488,39 +2488,39 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               </div>
 
               {/* 4 Minimalist Stat Cards for this employee */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
-                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(175px,1fr))] gap-3 text-xs">
+                <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
+                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block truncate">
                     Total Deducted ({contribTimeframe === 'month' ? `${MONTHS.find(m => m.key === contribMonthKey)?.label}` : contribTimeframe === 'year' ? `FY ${contribYear}` : 'All-Time'})
                   </span>
-                  <p className="text-base sm:text-lg font-bold font-mono text-zinc-900 dark:text-zinc-100">
+                  <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-bold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 truncate" title={formatNaira(employeeStatementData.totalInflow)}>
                     {formatNaira(employeeStatementData.totalInflow)}
                   </p>
                 </div>
 
-                <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
-                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
+                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block truncate">
                     Disbursed Payouts
                   </span>
-                  <p className="text-base sm:text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400">
+                  <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 truncate" title={formatNaira(employeeStatementData.totalOutflow)}>
                     {formatNaira(employeeStatementData.totalOutflow)}
                   </p>
                 </div>
 
-                <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
-                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
+                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block truncate">
                     Net Added in Period
                   </span>
-                  <p className="text-base sm:text-lg font-bold font-mono text-indigo-600 dark:text-indigo-400">
+                  <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-bold font-mono tabular-nums text-indigo-600 dark:text-indigo-400 truncate" title={formatNaira(employeeStatementData.netBalance)}>
                     {formatNaira(employeeStatementData.netBalance)}
                   </p>
                 </div>
 
-                <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
-                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
+                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block truncate">
                     Current Balance Held
                   </span>
-                  <p className="text-base sm:text-lg font-bold font-mono text-zinc-900 dark:text-zinc-100">
+                  <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-bold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 truncate" title={formatNaira(employeeStatementData.allTimeBalance)}>
                     {formatNaira(employeeStatementData.allTimeBalance)}
                   </p>
                 </div>
@@ -2640,41 +2640,41 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             /* ================= VIEW B: ALL CONTRIBUTING STAFF SCHEDULE ================= */
             <div className="space-y-4">
               {/* 4 Minimalist Stat Cards */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(175px,1fr))] gap-3 text-xs">
                 {contribTimeframe === 'month' && (
                   <>
-                    <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
-                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                    <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
+                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block truncate">
                         Deducted ({MONTHS.find(m => m.key === contribMonthKey)?.label} {contribYear})
                       </span>
-                      <p className="text-base sm:text-lg font-bold font-mono text-zinc-900 dark:text-zinc-100">
+                      <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-bold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 truncate" title={formatNaira(allStaffContribData.totalDeductions || 0)}>
                         {formatNaira(allStaffContribData.totalDeductions || 0)}
                       </p>
                     </div>
 
-                    <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
-                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                    <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
+                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block truncate">
                         Contributing Staff
                       </span>
-                      <p className="text-base sm:text-lg font-bold font-mono text-zinc-900 dark:text-zinc-100">
-                        {allStaffContribData.participatingCount} of {employees.length}
+                      <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-bold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 truncate">
+                        {allStaffContribData.participatingCount} <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">of {employees.length}</span>
                       </p>
                     </div>
 
-                    <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
-                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                    <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
+                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block truncate">
                         Average Deduction
                       </span>
-                      <p className="text-base sm:text-lg font-bold font-mono text-zinc-900 dark:text-zinc-100">
+                      <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-bold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 truncate" title={formatNaira(allStaffContribData.avgContribution || 0)}>
                         {formatNaira(allStaffContribData.avgContribution || 0)}
                       </p>
                     </div>
 
-                    <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
-                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                    <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
+                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block truncate">
                         Total Fund Pool Balance
                       </span>
-                      <p className="text-base sm:text-lg font-bold font-mono text-indigo-600 dark:text-indigo-400">
+                      <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-bold font-mono tabular-nums text-indigo-600 dark:text-indigo-400 truncate" title={formatNaira(allStaffContribData.totalFundPool || 0)}>
                         {formatNaira(allStaffContribData.totalFundPool || 0)}
                       </p>
                     </div>
@@ -2683,39 +2683,39 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
                 {contribTimeframe === 'year' && (
                   <>
-                    <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
-                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                    <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
+                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block truncate">
                         Total {contribYear} Deductions
                       </span>
-                      <p className="text-base sm:text-lg font-bold font-mono text-zinc-900 dark:text-zinc-100">
+                      <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-bold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 truncate" title={formatNaira(allStaffContribData.totalYearDeductions || 0)}>
                         {formatNaira(allStaffContribData.totalYearDeductions || 0)}
                       </p>
                     </div>
 
-                    <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
-                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                    <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
+                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block truncate">
                         Total {contribYear} Payouts
                       </span>
-                      <p className="text-base sm:text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400">
+                      <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 truncate" title={formatNaira(allStaffContribData.totalYearDisbursed || 0)}>
                         {formatNaira(allStaffContribData.totalYearDisbursed || 0)}
                       </p>
                     </div>
 
-                    <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
-                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                    <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
+                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block truncate">
                         Net Savings Added in {contribYear}
                       </span>
-                      <p className="text-base sm:text-lg font-bold font-mono text-indigo-600 dark:text-indigo-400">
+                      <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-bold font-mono tabular-nums text-indigo-600 dark:text-indigo-400 truncate" title={formatNaira(allStaffContribData.netYearFundGrowth || 0)}>
                         {formatNaira(allStaffContribData.netYearFundGrowth || 0)}
                       </p>
                     </div>
 
-                    <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
-                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                    <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
+                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block truncate">
                         Annual Contributors
                       </span>
-                      <p className="text-base sm:text-lg font-bold font-mono text-zinc-900 dark:text-zinc-100">
-                        {allStaffContribData.participatingCount} staff
+                      <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-bold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 truncate">
+                        {allStaffContribData.participatingCount} <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">staff</span>
                       </p>
                     </div>
                   </>
@@ -2723,39 +2723,39 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
                 {contribTimeframe === 'all' && (
                   <>
-                    <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
-                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                    <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
+                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block truncate">
                         All-Time Deductions
                       </span>
-                      <p className="text-base sm:text-lg font-bold font-mono text-zinc-900 dark:text-zinc-100">
+                      <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-bold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 truncate" title={formatNaira(allStaffContribData.totalAllTimeContributed || 0)}>
                         {formatNaira(allStaffContribData.totalAllTimeContributed || 0)}
                       </p>
                     </div>
 
-                    <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
-                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                    <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
+                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block truncate">
                         All-Time Payouts
                       </span>
-                      <p className="text-base sm:text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400">
+                      <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 truncate" title={formatNaira(allStaffContribData.totalAllTimeDisbursed || 0)}>
                         {formatNaira(allStaffContribData.totalAllTimeDisbursed || 0)}
                       </p>
                     </div>
 
-                    <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
-                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                    <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
+                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block truncate">
                         Current Pool Balance Held
                       </span>
-                      <p className="text-base sm:text-lg font-bold font-mono text-indigo-600 dark:text-indigo-400">
+                      <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-bold font-mono tabular-nums text-indigo-600 dark:text-indigo-400 truncate" title={formatNaira(allStaffContribData.totalBalanceHeld || 0)}>
                         {formatNaira(allStaffContribData.totalBalanceHeld || 0)}
                       </p>
                     </div>
 
-                    <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
-                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                    <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
+                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block truncate">
                         Enrolled Staff
                       </span>
-                      <p className="text-base sm:text-lg font-bold font-mono text-zinc-900 dark:text-zinc-100">
-                        {allStaffContribData.participatingCount} staff
+                      <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-bold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 truncate">
+                        {allStaffContribData.participatingCount} <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">staff</span>
                       </p>
                     </div>
                   </>
@@ -3082,8 +3082,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             </div>
 
             {absenceScope === 'ALL' && (
-              <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-3 text-xs">
-                <div className="relative flex-1 max-w-sm">
+              <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                <div className="relative flex-1 min-w-[200px] max-w-sm">
                   <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
                   <input
                     type="text"
@@ -3104,34 +3104,34 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </div>
 
           {/* 3 Minimalist Stat Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
-              <div className="flex items-center justify-between text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-                <span>Total Days Docked</span>
-                <Clock className="w-3.5 h-3.5 text-zinc-400" />
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(185px,1fr))] gap-3 text-xs">
+            <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
+              <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
+                <span className="truncate">Total Days Docked</span>
+                <Clock className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
               </div>
-              <p className="text-lg font-bold font-mono text-zinc-900 dark:text-zinc-100">
-                {absenceReportData.totalDaysDocked} {absenceReportData.totalDaysDocked === 1 ? 'day' : 'days'}
+              <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-bold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 truncate">
+                {absenceReportData.totalDaysDocked} <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">{absenceReportData.totalDaysDocked === 1 ? 'day' : 'days'}</span>
               </p>
             </div>
 
-            <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
-              <div className="flex items-center justify-between text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-                <span>Unpaid Deductions</span>
-                <span className="text-rose-500 font-bold text-xs">₦</span>
+            <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
+              <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
+                <span className="truncate">Unpaid Deductions</span>
+                <span className="text-rose-500 font-bold text-xs shrink-0">₦</span>
               </div>
-              <p className="text-lg font-bold font-mono text-rose-600 dark:text-rose-400">
+              <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-bold font-mono tabular-nums text-rose-600 dark:text-rose-400 truncate" title={`-${formatNaira(absenceReportData.totalDeductions)}`}>
                 -{formatNaira(absenceReportData.totalDeductions)}
               </p>
             </div>
 
-            <div className="bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
-              <div className="flex items-center justify-between text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-                <span>Affected Staff</span>
-                <Users className="w-3.5 h-3.5 text-zinc-400" />
+            <div className="min-w-0 overflow-hidden bg-white dark:bg-[#121215] app-surface-card border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 space-y-1">
+              <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
+                <span className="truncate">Affected Staff</span>
+                <Users className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
               </div>
-              <p className="text-lg font-bold font-mono text-zinc-900 dark:text-zinc-100">
-                {absenceReportData.affectedStaffCount} {absenceReportData.affectedStaffCount === 1 ? 'employee' : 'employees'}
+              <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-bold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 truncate">
+                {absenceReportData.affectedStaffCount} <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">{absenceReportData.affectedStaffCount === 1 ? 'employee' : 'employees'}</span>
               </p>
             </div>
           </div>

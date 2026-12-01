@@ -20,7 +20,8 @@ import {
   MailCheck,
   Calendar,
   CalendarOff,
-  MessageCircle
+  MessageCircle,
+  Filter
 } from 'lucide-react';
 import {
   CalculatedPayrollItem,
@@ -158,6 +159,19 @@ export const PayrollProcessingView: React.FC<PayrollProcessingViewProps> = ({
   const isWriteDisabled = isAuditor || isReadOnly;
   const currentPeriodKey = `${year}-${(selectedMonth || '').toLowerCase()}`;
   const [activeSubTab, setActiveSubTab] = useState<'processing' | 'paye' | 'pension'>('processing');
+  const [showFilterPopover, setShowFilterPopover] = useState(false);
+  const filterPopoverRef = React.useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showFilterPopover) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (filterPopoverRef.current && !filterPopoverRef.current.contains(e.target as Node)) {
+        setShowFilterPopover(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [showFilterPopover]);
   const [isLockModalOpen, setIsLockModalOpen] = useState(false);
   const [isUnlockModalOpen, setIsUnlockModalOpen] = useState(false);
   const [isBulkPrintOpen, setIsBulkPrintOpen] = useState(false);
@@ -657,17 +671,17 @@ export const PayrollProcessingView: React.FC<PayrollProcessingViewProps> = ({
 
       {/* 3 Minimal Hero Stat Cards */}
       {showStats && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 animate-in fade-in duration-150">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(195px,1fr))] gap-3 animate-in fade-in duration-150">
 
           {/* Card 1: Gross */}
           <div
-            className="app-surface-card bg-white dark:bg-[#121215] border border-zinc-200/80 dark:border-zinc-800 rounded-lg p-3.5 flex flex-col justify-between"
+            className="min-w-0 overflow-hidden app-surface-card bg-white dark:bg-[#121215] border border-zinc-200/80 dark:border-zinc-800 rounded-lg p-3.5 flex flex-col justify-between"
             title={`Gross Compensation: ${formatNaira(totalGross)}${totalAbsenceDeduction > 0 ? ` (after ${formatNaira(totalAbsenceDeduction)} unpaid absence adjustment)` : ''}`}
           >
-            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
               Total Gross Compensation
             </span>
-            <div className="text-xl sm:text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 font-mono mt-1.5 mb-2">
+            <div className="text-[clamp(1.05rem,2vw,1.35rem)] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 font-mono tabular-nums mt-1.5 mb-2 truncate">
               {formatNaira(totalGross)}
             </div>
             <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate pt-1.5 border-t border-zinc-100 dark:border-zinc-800/60">
@@ -681,13 +695,13 @@ export const PayrollProcessingView: React.FC<PayrollProcessingViewProps> = ({
 
           {/* Card 2: Deductions */}
           <div
-            className="app-surface-card bg-white dark:bg-[#121215] border border-zinc-200/80 dark:border-zinc-800 rounded-lg p-3.5 flex flex-col justify-between"
+            className="min-w-0 overflow-hidden app-surface-card bg-white dark:bg-[#121215] border border-zinc-200/80 dark:border-zinc-800 rounded-lg p-3.5 flex flex-col justify-between"
             title={`PAYE: ${formatNaira(totalPaye)} | Pension: ${formatNaira(totalEmpPension)} | Loans: ${formatNaira(totalLoansDeduction)} | Welfare: ${formatNaira(totalContributions)}`}
           >
-            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
               Total Deductions
             </span>
-            <div className="text-xl sm:text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 font-mono mt-1.5 mb-2">
+            <div className="text-[clamp(1.05rem,2vw,1.35rem)] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 font-mono tabular-nums mt-1.5 mb-2 truncate">
               {formatNaira(totalDeductions)}
             </div>
             <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate pt-1.5 border-t border-zinc-100 dark:border-zinc-800/60">
@@ -705,13 +719,13 @@ export const PayrollProcessingView: React.FC<PayrollProcessingViewProps> = ({
 
           {/* Card 3: Net (Hero Card) */}
           <div
-            className="app-hero-card bg-white dark:bg-[#121215] border border-zinc-200/80 dark:border-zinc-800 rounded-lg p-3.5 flex flex-col justify-between"
+            className="min-w-0 overflow-hidden app-hero-card bg-white dark:bg-[#121215] border border-zinc-200/80 dark:border-zinc-800 rounded-lg p-3.5 flex flex-col justify-between"
             title={`Total Net Take-Home: ${formatNaira(totalNet)}`}
           >
-            <span className="app-hero-label text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <span className="app-hero-label text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
               Total Net Payout (Take-Home)
             </span>
-            <div className="app-hero-value text-xl sm:text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 font-mono mt-1.5 mb-2">
+            <div className="app-hero-value text-[clamp(1.05rem,2vw,1.35rem)] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 font-mono tabular-nums mt-1.5 mb-2 truncate">
               {formatNaira(totalNet)}
             </div>
             <div className="app-hero-divider app-hero-label text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate pt-1.5 border-t border-zinc-100 dark:border-zinc-800/60">
@@ -723,10 +737,10 @@ export const PayrollProcessingView: React.FC<PayrollProcessingViewProps> = ({
       )}
 
       {/* Filter and Density Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div className="flex items-center justify-between gap-2">
 
         {/* Search Input */}
-        <div className="relative flex-1 max-w-sm">
+        <div className="relative flex-1 min-w-0 max-w-sm">
           <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 dark:text-zinc-400" />
           <input
             type="text"
@@ -747,12 +761,47 @@ export const PayrollProcessingView: React.FC<PayrollProcessingViewProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Department Filter */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* Compact Filter Popover on narrow screens (< xl) */}
+          <div className="relative xl:hidden" ref={filterPopoverRef}>
+            <button
+              type="button"
+              onClick={() => setShowFilterPopover(v => !v)}
+              className={`relative w-8 h-8 rounded-md border flex items-center justify-center transition cursor-pointer ${
+                showFilterPopover || selectedDeptFilter !== 'ALL'
+                  ? 'app-active-tab bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 border-transparent'
+                  : 'app-surface-card border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/40'
+              }`}
+              title="Filter by Department"
+              aria-label="Filter by Department"
+            >
+              <Filter className="w-3.5 h-3.5" />
+              {selectedDeptFilter !== 'ALL' && (
+                <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-amber-500" />
+              )}
+            </button>
+
+            {showFilterPopover && (
+              <div className="app-surface-card absolute right-0 top-full mt-1.5 w-56 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xl p-3 z-40 text-xs">
+                <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1">Department</label>
+                <select
+                  value={selectedDeptFilter}
+                  onChange={(e) => setSelectedDeptFilter(e.target.value)}
+                  className="app-subtle-surface w-full h-8 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none cursor-pointer"
+                >
+                  {departments.map(d => (
+                    <option key={d} value={d}>{d === 'ALL' ? 'All Departments' : d}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          {/* Department Filter (wide desktop xl+) */}
           <select
             value={selectedDeptFilter}
             onChange={(e) => setSelectedDeptFilter(e.target.value)}
-            className="app-subtle-surface h-8 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] px-2.5 text-xs text-zinc-700 dark:text-zinc-300 outline-none cursor-pointer"
+            className="hidden xl:block app-subtle-surface h-8 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] px-2.5 text-xs text-zinc-700 dark:text-zinc-300 outline-none cursor-pointer"
           >
             {departments.map(d => (
               <option key={d} value={d} className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">{d === 'ALL' ? 'All Departments' : d}</option>
@@ -761,25 +810,29 @@ export const PayrollProcessingView: React.FC<PayrollProcessingViewProps> = ({
 
           {/* Table Density Switcher */}
           <button
+            type="button"
             onClick={toggleCompactMode}
-            className={`h-8 px-2.5 rounded-md border text-xs font-medium flex items-center gap-1 transition cursor-pointer ${isCompactMode
+            className={`w-8 h-8 xl:w-auto xl:px-2.5 rounded-md border text-xs font-medium flex items-center justify-center xl:gap-1.5 transition cursor-pointer shrink-0 ${isCompactMode
               ? 'app-active-tab bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 border-transparent'
               : 'app-surface-card border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/40'
               }`}
+            title={isCompactMode ? "Compact table density active (Click for comfortable)" : "Comfortable table density active (Click for compact)"}
+            aria-label={isCompactMode ? "Switch to comfortable density" : "Switch to compact density"}
           >
-            <SlidersHorizontal className="w-3 h-3" />
-            <span>{isCompactMode ? 'Compact' : 'Comfortable'}</span>
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">{isCompactMode ? 'Compact' : 'Comfortable'}</span>
           </button>
 
           {/* Toggle Stats for More Table Room */}
           <button
             type="button"
             onClick={() => setShowStats(!showStats)}
-            className="app-surface-card h-8 flex items-center gap-1.5 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-md px-2.5 text-xs font-medium transition cursor-pointer shadow-2xs"
+            className="app-surface-card w-8 h-8 xl:w-auto xl:px-2.5 flex items-center justify-center xl:gap-1.5 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-md text-xs font-medium transition cursor-pointer shadow-2xs shrink-0"
             title={showStats ? "Hide summary stats to maximize table room" : "Show summary stats"}
+            aria-label={showStats ? "Hide summary stats" : "Show summary stats"}
           >
             {showStats ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            <span>{showStats ? "Hide Stats" : "Show Stats"}</span>
+            <span className="hidden xl:inline">{showStats ? "Hide Stats" : "Show Stats"}</span>
           </button>
         </div>
 

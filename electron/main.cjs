@@ -15,6 +15,12 @@ let updateState = {
   downloadPath: '',
   expectedSha512: '',
   downloadPercent: 0,
+  downloadedBytes: 0,
+  totalBytes: 0,
+  speedBytesPerSec: 0,
+  etaSeconds: null,
+  activeConnections: 0,
+  maxConnections: 0,
   message: '',
   restartRequired: false,
 };
@@ -57,10 +63,14 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1360,
     height: 860,
-    minWidth: 1024,
-    minHeight: 700,
-    frame: false, // Custom Antigravity Frameless Title Bar
+    minWidth: 420,
+    minHeight: 540,
     titleBarStyle: 'hidden',
+    titleBarOverlay: {
+      color: '#00000000',
+      symbolColor: '#71717a',
+      height: 36,
+    },
     backgroundColor: '#ffffff',
     show: false,
     icon: path.join(__dirname, '../assets/icon.ico'),
@@ -192,6 +202,20 @@ ipcMain.on('window-maximize', () => {
 
 ipcMain.on('window-close', () => {
   if (mainWindow) mainWindow.close();
+});
+
+ipcMain.on('set-title-bar-overlay', (_, options = {}) => {
+  if (mainWindow && typeof mainWindow.setTitleBarOverlay === 'function') {
+    try {
+      mainWindow.setTitleBarOverlay({
+        color: options.color || '#00000000',
+        symbolColor: options.symbolColor || '#71717a',
+        height: options.height || 36,
+      });
+    } catch {
+      // Ignore on platforms where titleBarOverlay is not supported
+    }
+  }
 });
 
 ipcMain.on('window-toggle-fullscreen', () => {
@@ -354,7 +378,7 @@ async function downloadSingleStream(downloadUrl, tempPath, onProgress) {
 
   nodeStream.on('data', (chunk) => {
     downloaded += chunk.length;
-    onProgress(downloaded, contentLength);
+    onProgress(downloaded, contentLength, 1, 1);
   });
 
   await pipeline(nodeStream, fileStream);
@@ -397,6 +421,8 @@ async function downloadFastSegmented(downloadUrl, tempPath, onProgress) {
   const fileHandle = await fs.promises.open(tempPath, 'w');
   let nextIndex = 0;
   let downloaded = 0;
+  let activeWorkers = 0;
+  const workerCount = Math.min(MAX_CONCURRENCY, chunks.length);
   let activeResolvedUrl = resolvedUrl;
   let refreshPromise = null;
 
@@ -464,7 +490,7 @@ async function downloadFastSegmented(downloadUrl, tempPath, onProgress) {
           writeOffset += buf.length;
           chunkWritten += buf.length;
           downloaded += buf.length;
-          onProgress(downloaded, totalBytes);
+          onProgress(downloaded, totalBytes, activeWorkers, workerCount);
         }
 
         clearTimeout(stallTimer);
@@ -483,12 +509,16 @@ async function downloadFastSegmented(downloadUrl, tempPath, onProgress) {
 
   let segmentedError = null;
   try {
-    const workerCount = Math.min(MAX_CONCURRENCY, chunks.length);
     await Promise.all(
       Array.from({ length: workerCount }, async () => {
         while (nextIndex < chunks.length) {
           const chunk = chunks[nextIndex++];
-          await downloadChunk(chunk);
+          activeWorkers++;
+          try {
+            await downloadChunk(chunk);
+          } finally {
+            activeWorkers = Math.max(0, activeWorkers - 1);
+          }
         }
       })
     );
@@ -570,23 +600,44 @@ ipcMain.handle('download-update', async (_, options = {}) => {
       downloadUrl,
       downloadPath: finalPath,
       downloadPercent: 0,
+      downloadedBytes: 0,
+      totalBytes: 0,
+      speedBytesPerSec: 0,
+      etaSeconds: null,
+      activeConnections: 0,
+      maxConnections: 0,
       message: 'Downloading update…',
       restartRequired: false,
     });
 
     let lastEmitPercent = -1;
-    let lastEmitTime = 0;
+    let lastEmitTime = Date.now();
+    let lastSampleTime = Date.now();
+    let lastSampleBytes = 0;
+    let smoothedSpeed = 0;
 
-    await downloadFastSegmented(downloadUrl, tempPath, (downloaded, contentLength) => {
+    await downloadFastSegmented(downloadUrl, tempPath, (downloaded, contentLength, activeConn = 1, maxConn = 1) => {
       const now = Date.now();
       const percent = contentLength > 0
         ? Math.min(100, Math.max(0, Math.round((downloaded / contentLength) * 100)))
         : 0;
 
+      const sampleElapsedMs = now - lastSampleTime;
+      if (sampleElapsedMs >= 350) {
+        const deltaBytes = Math.max(0, downloaded - lastSampleBytes);
+        const instantSpeed = (deltaBytes / sampleElapsedMs) * 1000;
+        smoothedSpeed = smoothedSpeed > 0 ? smoothedSpeed * 0.65 + instantSpeed * 0.35 : instantSpeed;
+        lastSampleTime = now;
+        lastSampleBytes = downloaded;
+      }
+
       // Throttle IPC state updates to avoid saturating renderer process
-      if (percent !== lastEmitPercent && now - lastEmitTime > 150) {
+      if ((percent !== lastEmitPercent && now - lastEmitTime > 150) || now - lastEmitTime > 450) {
         lastEmitPercent = percent;
         lastEmitTime = now;
+        const etaSeconds = smoothedSpeed > 0 && contentLength > downloaded
+          ? Math.ceil((contentLength - downloaded) / smoothedSpeed)
+          : null;
         emitUpdateState({
           status: 'downloading',
           version: app.getVersion(),
@@ -595,6 +646,12 @@ ipcMain.handle('download-update', async (_, options = {}) => {
           downloadUrl,
           downloadPath: finalPath,
           downloadPercent: percent,
+          downloadedBytes: downloaded,
+          totalBytes: contentLength,
+          speedBytesPerSec: Math.round(smoothedSpeed),
+          etaSeconds,
+          activeConnections: activeConn,
+          maxConnections: maxConn,
           message: `Downloading update… ${percent}%`,
           restartRequired: false,
         });

@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  Users, 
-  UserPlus, 
-  Search, 
+import {
+  Users,
+  UserPlus,
+  Search,
   X,
-  Filter, 
-  Edit3, 
-  Trash2, 
+  Filter,
+  Edit3,
+  Trash2,
   FileSpreadsheet,
   MoreVertical,
   UserCheck,
@@ -113,11 +113,10 @@ const EmployeeViewModal: React.FC<EmployeeViewModalProps> = ({ emp, currentMonth
                   <h3 className="font-bold text-zinc-900 dark:text-zinc-100 text-base tracking-tight truncate">
                     {emp.firstName} {emp.lastName}
                   </h3>
-                  <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-                    emp.status === 'Active'
-                      ? 'app-positive-badge bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
-                      : 'bg-zinc-500/10 text-zinc-500 dark:text-zinc-400 border-zinc-500/20'
-                  }`}>
+                  <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${emp.status === 'Active'
+                    ? 'app-positive-badge bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                    : 'bg-zinc-500/10 text-zinc-500 dark:text-zinc-400 border-zinc-500/20'
+                    }`}>
                     <span className={`w-1.5 h-1.5 rounded-full ${emp.status === 'Active' ? 'bg-emerald-500' : 'bg-zinc-400'}`} />
                     {emp.status}
                   </span>
@@ -150,7 +149,7 @@ const EmployeeViewModal: React.FC<EmployeeViewModalProps> = ({ emp, currentMonth
 
             {/* ── Left Column: Unified Profile & Statutory Details (50%) ── */}
             <div className="app-subtle-surface bg-zinc-50/50 dark:bg-zinc-900/40 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-5 flex flex-col justify-between space-y-5">
-              
+
               {/* Section 1: Employment & Tenure */}
               <div className="space-y-3">
                 <div className="flex items-center gap-2 pb-2 border-b border-zinc-200/60 dark:border-zinc-800/60">
@@ -213,8 +212,8 @@ const EmployeeViewModal: React.FC<EmployeeViewModalProps> = ({ emp, currentMonth
                     label="Pension (RSA)"
                     value={emp.hasPension
                       ? (emp.pensionNumber
-                          ? (emp.pfaName ? <><span className="block">{emp.pfaName}</span><span className="block font-mono text-zinc-500">{emp.pensionNumber}</span></> : emp.pensionNumber)
-                          : (emp.pfaName || 'Active'))
+                        ? (emp.pfaName ? <><span className="block">{emp.pfaName}</span><span className="block font-mono text-zinc-500">{emp.pensionNumber}</span></> : emp.pensionNumber)
+                        : (emp.pfaName || 'Active'))
                       : 'Exempt'}
                   />
                   <InfoRow
@@ -235,7 +234,7 @@ const EmployeeViewModal: React.FC<EmployeeViewModalProps> = ({ emp, currentMonth
 
             {/* ── Right Column: Compensation & 12-Month Schedule (50%) ── */}
             <div className="app-subtle-surface bg-zinc-50/50 dark:bg-zinc-900/40 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-5 flex flex-col justify-between space-y-4">
-              
+
               {/* Header with Year Selector */}
               <div className="flex items-center justify-between pb-3 border-b border-zinc-200/60 dark:border-zinc-800/60">
                 <div className="flex items-center gap-2">
@@ -300,23 +299,21 @@ const EmployeeViewModal: React.FC<EmployeeViewModalProps> = ({ emp, currentMonth
                 {monthlyBreakdown.map(({ key, label, gross }) => {
                   const isCurrentMonth = key === activeCycleMonth && selectedYear === activeCycleYear;
                   const isOverridden = emp.monthlySalaries?.[`${selectedYear}-${key}`] !== undefined &&
-                                       emp.monthlySalaries[`${selectedYear}-${key}`] !== emp.monthlyGross;
+                    emp.monthlySalaries[`${selectedYear}-${key}`] !== emp.monthlyGross;
 
                   return (
                     <div
                       key={key}
-                      className={`p-2.5 rounded-xl border transition-all flex flex-col justify-between ${
-                        isCurrentMonth
-                          ? 'app-active-tab bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100 shadow-sm'
-                          : isOverridden
+                      className={`p-2.5 rounded-xl border transition-all flex flex-col justify-between ${isCurrentMonth
+                        ? 'app-active-tab bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100 shadow-sm'
+                        : isOverridden
                           ? 'bg-amber-50/60 dark:bg-amber-950/20 border-amber-300 dark:border-amber-800 text-zinc-900 dark:text-zinc-100'
                           : 'app-surface-card bg-white dark:bg-zinc-950/70 border-zinc-200/70 dark:border-zinc-800/70 text-zinc-900 dark:text-zinc-100 hover:border-zinc-300 dark:hover:border-zinc-700'
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center justify-between mb-1">
-                        <span className={`text-[10px] font-bold uppercase tracking-wider ${
-                          isCurrentMonth ? 'text-current opacity-80' : 'text-zinc-500 dark:text-zinc-400'
-                        }`}>
+                        <span className={`text-[10px] font-bold uppercase tracking-wider ${isCurrentMonth ? 'text-current opacity-80' : 'text-zinc-500 dark:text-zinc-400'
+                          }`}>
                           {label}
                         </span>
                         {isCurrentMonth ? (
@@ -327,9 +324,8 @@ const EmployeeViewModal: React.FC<EmployeeViewModalProps> = ({ emp, currentMonth
                           <span className="w-1.5 h-1.5 rounded-full bg-amber-500" title="Custom monthly override" />
                         ) : null}
                       </div>
-                      <div className={`text-[11px] font-mono font-bold leading-tight ${
-                        isCurrentMonth ? 'text-current' : 'text-zinc-800 dark:text-zinc-200'
-                      }`}>
+                      <div className={`text-[11px] font-mono font-bold leading-tight ${isCurrentMonth ? 'text-current' : 'text-zinc-800 dark:text-zinc-200'
+                        }`}>
                         {formatNaira(gross)}
                       </div>
                     </div>
@@ -437,66 +433,66 @@ const ExitEmployeeModal: React.FC<ExitEmployeeModalProps> = ({
         {/* Body */}
         <div className="p-4 space-y-3.5 text-xs">
           <fieldset disabled={isReadOnly} className="app-readonly-fieldset space-y-3.5 border-0 p-0 m-0 min-w-0">
-          {activeLoan && (activeLoan.remainingBalance || 0) > 0 && (
-            <div className="p-3 bg-amber-500/10 border border-amber-500/25 rounded-lg flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-              <div className="text-[11px] text-amber-900 dark:text-amber-200 space-y-0.5">
-                <div className="font-semibold">Outstanding Loan Notice</div>
-                <div>
-                  This employee has an active {activeLoan.type} with <strong>{formatNaira(activeLoan.remainingBalance)}</strong> remaining. Ensure this is recovered or settled prior to exit.
+            {activeLoan && (activeLoan.remainingBalance || 0) > 0 && (
+              <div className="p-3 bg-amber-500/10 border border-amber-500/25 rounded-lg flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div className="text-[11px] text-amber-900 dark:text-amber-200 space-y-0.5">
+                  <div className="font-semibold">Outstanding Loan Notice</div>
+                  <div>
+                    This employee has an active {activeLoan.type} with <strong>{formatNaira(activeLoan.remainingBalance)}</strong> remaining. Ensure this is recovered or settled prior to exit.
+                  </div>
                 </div>
               </div>
+            )}
+
+            <div>
+              <label className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                Exit / End Date <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="date"
+                value={exitDate}
+                onChange={e => setExitDate(e.target.value)}
+                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600"
+                required
+              />
             </div>
-          )}
 
-          <div>
-            <label className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-              Exit / End Date <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="date"
-              value={exitDate}
-              onChange={e => setExitDate(e.target.value)}
-              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600"
-              required
-            />
-          </div>
+            <div>
+              <label className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                Reason for Departure
+              </label>
+              <select
+                value={reason}
+                onChange={e => setReason(e.target.value)}
+                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600 cursor-pointer"
+              >
+                <option value="Resignation">Resignation</option>
+                <option value="Contract Completion">Contract Completion</option>
+                <option value="Termination">Termination / Dismissal</option>
+                <option value="Retirement">Retirement</option>
+                <option value="Redundancy">Redundancy / Layoff</option>
+                <option value="Sabbatical / Leave of Absence">Sabbatical / Leave of Absence</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
 
-          <div>
-            <label className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-              Reason for Departure
-            </label>
-            <select
-              value={reason}
-              onChange={e => setReason(e.target.value)}
-              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600 cursor-pointer"
-            >
-              <option value="Resignation">Resignation</option>
-              <option value="Contract Completion">Contract Completion</option>
-              <option value="Termination">Termination / Dismissal</option>
-              <option value="Retirement">Retirement</option>
-              <option value="Redundancy">Redundancy / Layoff</option>
-              <option value="Sabbatical / Leave of Absence">Sabbatical / Leave of Absence</option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
+            <div>
+              <label className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                Departure Notes (Optional)
+              </label>
+              <textarea
+                value={notes}
+                onChange={e => setNotes(e.target.value)}
+                placeholder="e.g. Completed handover to Operations team..."
+                rows={2}
+                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600 resize-none"
+              />
+            </div>
 
-          <div>
-            <label className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-              Departure Notes (Optional)
-            </label>
-            <textarea
-              value={notes}
-              onChange={e => setNotes(e.target.value)}
-              placeholder="e.g. Completed handover to Operations team..."
-              rows={2}
-              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600 resize-none"
-            />
-          </div>
-
-          <div className="p-2.5 bg-blue-500/10 border border-blue-500/20 rounded-lg text-[11px] text-blue-700 dark:text-blue-300 leading-relaxed">
-            💡 <strong>Payroll Rule:</strong> {employee.firstName} will be included in the payroll of their exit month ({formatDate(exitDate)}), and automatically omitted from all following months.
-          </div>
+            <div className="p-2.5 bg-blue-500/10 border border-blue-500/20 rounded-lg text-[11px] text-blue-700 dark:text-blue-300 leading-relaxed">
+              💡 <strong>Payroll Rule:</strong> {employee.firstName} will be included in the payroll of their exit month ({formatDate(exitDate)}), and automatically omitted from all following months.
+            </div>
           </fieldset>
         </div>
 
@@ -546,7 +542,7 @@ const ReactivateEmployeeModal: React.FC<ReactivateEmployeeModalProps> = ({
       setResumptionDate(new Date().toISOString().split('T')[0]);
       setGrossSalary(employee.monthlyGross || 0);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, employee?.id]);
 
   if (!isOpen || !employee) return null;
@@ -574,44 +570,44 @@ const ReactivateEmployeeModal: React.FC<ReactivateEmployeeModalProps> = ({
         {/* Body */}
         <div className="p-4 space-y-3.5 text-xs">
           <fieldset disabled={isReadOnly} className="app-readonly-fieldset space-y-3.5 border-0 p-0 m-0 min-w-0">
-          <div className="p-3 bg-emerald-500/10 border border-emerald-500/25 rounded-lg text-[11px] text-emerald-900 dark:text-emerald-200 space-y-1">
-            <div className="font-semibold flex items-center gap-1.5">
-              <span>Multi-Stint Employment History Preserved</span>
+            <div className="p-3 bg-emerald-500/10 border border-emerald-500/25 rounded-lg text-[11px] text-emerald-900 dark:text-emerald-200 space-y-1">
+              <div className="font-semibold flex items-center gap-1.5">
+                <span>Multi-Stint Employment History Preserved</span>
+              </div>
+              <div>
+                Their previous tenure ({formatDate(employee.startDate)} → {formatDate(employee.endDate)}) will be preserved in their permanent history. RSA PIN, Tax ID, and bank details remain active.
+              </div>
             </div>
+
             <div>
-              Their previous tenure ({formatDate(employee.startDate)} → {formatDate(employee.endDate)}) will be preserved in their permanent history. RSA PIN, Tax ID, and bank details remain active.
+              <label className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                New Resumption / Re-hire Date <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="date"
+                value={resumptionDate}
+                onChange={e => setResumptionDate(e.target.value)}
+                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600"
+                required
+              />
             </div>
-          </div>
 
-          <div>
-            <label className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-              New Resumption / Re-hire Date <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="date"
-              value={resumptionDate}
-              onChange={e => setResumptionDate(e.target.value)}
-              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600"
-              required
-            />
-          </div>
+            <div>
+              <label className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                Monthly Gross Salary (₦)
+              </label>
+              <input
+                type="number"
+                step="any"
+                value={grossSalary}
+                onChange={e => setGrossSalary(Number(e.target.value))}
+                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600"
+              />
+            </div>
 
-          <div>
-            <label className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-              Monthly Gross Salary (₦)
-            </label>
-            <input
-              type="number"
-              step="any"
-              value={grossSalary}
-              onChange={e => setGrossSalary(Number(e.target.value))}
-              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600"
-            />
-          </div>
-
-          <div className="p-2.5 bg-blue-500/10 border border-blue-500/20 rounded-lg text-[11px] text-blue-700 dark:text-blue-300 leading-relaxed">
-            💡 <strong>Payroll Inclusion:</strong> {employee.firstName} will start appearing on payroll again from their resumption month ({formatDate(resumptionDate)}) onwards. Past gap months will remain untouched.
-          </div>
+            <div className="p-2.5 bg-blue-500/10 border border-blue-500/20 rounded-lg text-[11px] text-blue-700 dark:text-blue-300 leading-relaxed">
+              💡 <strong>Payroll Inclusion:</strong> {employee.firstName} will start appearing on payroll again from their resumption month ({formatDate(resumptionDate)}) onwards. Past gap months will remain untouched.
+            </div>
           </fieldset>
         </div>
 
@@ -685,13 +681,26 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
   const [viewingEmp, setViewingEmp] = useState<Employee | null>(null);
   const [activeMenuEmpId, setActiveMenuEmpId] = useState<string | null>(null);
   const [showStats, setShowStats] = useState(true);
+  const [showFilterPopover, setShowFilterPopover] = useState(false);
+  const filterPopoverRef = React.useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showFilterPopover) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (filterPopoverRef.current && !filterPopoverRef.current.contains(e.target as Node)) {
+        setShowFilterPopover(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [showFilterPopover]);
 
   // Table Density Mode (Synced with app-wide table preference)
   const [isCompactMode, setIsCompactMode] = useState<boolean>(() => {
     try {
       const stored = localStorage.getItem('payroll_pro_table_compact');
       if (stored !== null) return stored === 'true';
-    } catch {}
+    } catch { }
     return true; // Default to Compact on all tables
   });
 
@@ -700,7 +709,7 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
       const next = !prev;
       try {
         localStorage.setItem('payroll_pro_table_compact', String(next));
-      } catch {}
+      } catch { }
       return next;
     });
   };
@@ -826,7 +835,7 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
   const filteredEmployees = safeEmployees.filter(emp => {
     if (!emp) return false;
     const term = searchTerm.toLowerCase();
-    const matchesSearch = 
+    const matchesSearch =
       (emp.firstName || '').toLowerCase().includes(term) ||
       (emp.lastName || '').toLowerCase().includes(term) ||
       (emp.code || '').toLowerCase().includes(term) ||
@@ -835,7 +844,7 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
       (emp.payeNumber || '').toLowerCase().includes(term) ||
       (emp.pensionNumber || '').toLowerCase().includes(term) ||
       (emp.pfaName || '').toLowerCase().includes(term);
-    
+
     const matchesDept = selectedDept === 'ALL' || emp.department === selectedDept;
     const matchesType = selectedType === 'ALL' || (emp.employmentType || 'Full-Time') === selectedType;
     const matchesStatus = (emp.status || 'Active') === selectedStatus;
@@ -971,26 +980,23 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
                     role="tab"
                     aria-selected={isTabActive}
                     onClick={() => setSelectedStatus(status)}
-                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
-                      isTabActive
-                        ? 'app-active-tab bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-2xs font-semibold'
-                        : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
-                    }`}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${isTabActive
+                      ? 'app-active-tab bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-2xs font-semibold'
+                      : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
+                      }`}
                   >
                     <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        status === 'Active'
-                          ? isTabActive ? 'bg-emerald-400' : 'bg-emerald-500'
-                          : isTabActive ? 'bg-current opacity-70' : 'bg-zinc-400'
-                      }`}
+                      className={`w-1.5 h-1.5 rounded-full ${status === 'Active'
+                        ? isTabActive ? 'bg-emerald-400' : 'bg-emerald-500'
+                        : isTabActive ? 'bg-current opacity-70' : 'bg-zinc-400'
+                        }`}
                     />
                     <span>{status}</span>
                     <span
-                      className={`text-[10px] font-mono px-1.5 py-0.2 rounded ${
-                        isTabActive
-                          ? 'bg-black/15 dark:bg-white/15 text-current'
-                          : 'bg-zinc-200/70 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
-                      }`}
+                      className={`text-[10px] font-mono px-1.5 py-0.2 rounded ${isTabActive
+                        ? 'bg-black/15 dark:bg-white/15 text-current'
+                        : 'bg-zinc-200/70 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                        }`}
                     >
                       {count}
                     </span>
@@ -1017,24 +1023,24 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
 
       {/* Overview Stat Badges */}
       {showStats && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 animate-in fade-in duration-150">
-          <div className="app-surface-card bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3">
-            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">Total Staff</span>
-            <p className="text-lg font-semibold font-mono text-zinc-900 dark:text-zinc-100 mt-0.5">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(165px,1fr))] gap-3 animate-in fade-in duration-150">
+          <div className="min-w-0 overflow-hidden app-surface-card bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3">
+            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block truncate">Total Staff</span>
+            <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-semibold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 mt-0.5 truncate">
               {employees.length}
             </p>
           </div>
-          <div className="app-surface-card bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3">
-            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">Active Staff</span>
-            <p className="text-lg font-semibold font-mono text-zinc-900 dark:text-zinc-100 mt-0.5">
+          <div className="min-w-0 overflow-hidden app-surface-card bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3">
+            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block truncate">Active Staff</span>
+            <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-semibold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 mt-0.5 truncate">
               {employees.filter(e => e.status === 'Active').length}
             </p>
           </div>
-          <div className="app-surface-card bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 col-span-2">
-            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+          <div className="min-w-0 overflow-hidden app-surface-card bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 sm:col-span-2">
+            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block truncate">
               {salaryCalculationMode === 'net-to-gross' ? 'Monthly Target Net Commitment' : 'Monthly Gross Commitment'}
             </span>
-            <p className="text-lg font-semibold font-mono text-zinc-900 dark:text-zinc-100 mt-0.5">
+            <p className="text-[clamp(0.95rem,1.8vw,1.15rem)] font-semibold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 mt-0.5 truncate" title={formatNaira(totalGrossCommitment)}>
               {formatNaira(totalGrossCommitment)}
             </p>
           </div>
@@ -1042,8 +1048,8 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
       )}
 
       {/* Search & Filters */}
-      <div className="flex flex-col sm:flex-row gap-2">
-        <div className="relative flex-1">
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1 min-w-0">
           <Search className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -1064,7 +1070,58 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* Compact Filter Popover on narrow screens (< xl) */}
+          <div className="relative xl:hidden" ref={filterPopoverRef}>
+            <button
+              type="button"
+              onClick={() => setShowFilterPopover(v => !v)}
+              className={`relative w-8 h-8 rounded border flex items-center justify-center transition cursor-pointer ${
+                showFilterPopover || selectedDept !== 'ALL' || selectedType !== 'ALL'
+                  ? 'app-active-tab bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 border-transparent'
+                  : 'app-surface-card bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+              }`}
+              title="Filter by Department or Employment Type"
+              aria-label="Filter staff"
+            >
+              <Filter className="w-3.5 h-3.5" />
+              {(selectedDept !== 'ALL' || selectedType !== 'ALL') && (
+                <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-amber-500" />
+              )}
+            </button>
+
+            {showFilterPopover && (
+              <div className="app-surface-card absolute right-0 top-full mt-1.5 w-60 bg-white dark:bg-[#121215] border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xl p-3 z-40 space-y-2.5 text-xs">
+                <div>
+                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1">Department</label>
+                  <select
+                    value={selectedDept}
+                    onChange={e => setSelectedDept(e.target.value)}
+                    className="app-subtle-surface w-full h-8 rounded border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 text-xs text-zinc-900 dark:text-zinc-100 outline-none cursor-pointer"
+                  >
+                    {departments.map(d => (
+                      <option key={d} value={d}>{d === 'ALL' ? 'All Departments' : d}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1">Employment Type</label>
+                  <select
+                    value={selectedType}
+                    onChange={e => setSelectedType(e.target.value)}
+                    className="app-subtle-surface w-full h-8 rounded border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 text-xs text-zinc-900 dark:text-zinc-100 outline-none cursor-pointer"
+                  >
+                    {employmentTypes.map(t => (
+                      <option key={t} value={t}>{t === 'ALL' ? 'All Employment Types' : t}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Inline Selects on wide desktop (xl+) */}
+          <div className="hidden xl:flex items-center gap-1.5">
           <div className="app-subtle-surface flex items-center gap-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2.5 py-1.5">
             <Filter className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
             <select
@@ -1090,31 +1147,33 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
               ))}
             </select>
           </div>
+          </div>
 
           {/* Table Density Switcher */}
           <button
             type="button"
             onClick={toggleCompactMode}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-medium border transition cursor-pointer shadow-2xs shrink-0 ${
-              isCompactMode 
-                ? 'app-active-tab bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-transparent shadow-xs' 
-                : 'app-surface-card bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
-            }`}
+            className={`w-8 h-8 xl:w-auto xl:px-2.5 flex items-center justify-center xl:gap-1.5 rounded text-xs font-medium border transition cursor-pointer shadow-2xs shrink-0 ${isCompactMode
+              ? 'app-active-tab bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-transparent shadow-xs'
+              : 'app-surface-card bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+              }`}
             title={isCompactMode ? "Compact table density active (Click for comfortable)" : "Comfortable table density active (Click for compact)"}
+            aria-label={isCompactMode ? "Switch to comfortable density" : "Switch to compact density"}
           >
             <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-            <span>{isCompactMode ? 'Compact' : 'Comfortable'}</span>
+            <span className="hidden xl:inline">{isCompactMode ? 'Compact' : 'Comfortable'}</span>
           </button>
 
           {/* Toggle Stats for More Table Room */}
           <button
             type="button"
             onClick={() => setShowStats(!showStats)}
-            className="app-surface-card flex items-center gap-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded px-2.5 py-1.5 text-xs font-medium transition cursor-pointer shadow-2xs shrink-0"
+            className="app-surface-card w-8 h-8 xl:w-auto xl:px-2.5 flex items-center justify-center xl:gap-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded text-xs font-medium transition cursor-pointer shadow-2xs shrink-0"
             title={showStats ? "Hide summary stats to maximize table room" : "Show summary stats"}
+            aria-label={showStats ? "Hide summary stats" : "Show summary stats"}
           >
             {showStats ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            <span>{showStats ? "Hide Stats" : "Show Stats"}</span>
+            <span className="hidden xl:inline">{showStats ? "Hide Stats" : "Show Stats"}</span>
           </button>
         </div>
       </div>
@@ -1124,82 +1183,82 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
         <div className={`overflow-x-auto overflow-y-auto ${showStats ? 'max-h-[calc(100vh-285px)]' : 'max-h-[calc(100vh-185px)]'}`}>
           <table className="w-full text-left text-xs border-collapse">
             <thead className="app-subtle-surface sticky top-0 z-20 bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 uppercase tracking-wider text-[11px] font-semibold shadow-xs">
-            <tr>
-              <th className={`app-subtle-surface ${isCompactMode ? 'py-1.5' : 'py-2.5'} px-3.5 bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 rounded-tl-lg`}>
-                <SortableHeader
-                  label="Full Name"
-                  field="name"
-                  currentSortField={sortField}
-                  sortDirection={sortDirection}
-                  onSort={handleSort}
-                  align="left"
-                />
-              </th>
-              <th className={`app-subtle-surface ${isCompactMode ? 'py-1.5' : 'py-2.5'} px-3.5 bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800`}>
-                <SortableHeader
-                  label="Department & Role"
-                  field="department"
-                  currentSortField={sortField}
-                  sortDirection={sortDirection}
-                  onSort={handleSort}
-                  align="left"
-                />
-              </th>
-              <th className={`app-subtle-surface ${isCompactMode ? 'py-1.5' : 'py-2.5'} px-3.5 text-right bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800`}>
-                <SortableHeader
-                  label={salaryCalculationMode === 'net-to-gross' ? 'Target Net Pay' : 'Monthly Gross'}
-                  field="gross"
-                  currentSortField={sortField}
-                  sortDirection={sortDirection}
-                  onSort={handleSort}
-                  align="right"
-                />
-              </th>
-              <th className={`app-subtle-surface ${isCompactMode ? 'py-1.5' : 'py-2.5'} px-3.5 text-right bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800`}>
-                <SortableHeader
-                  label="Annual Rent"
-                  field="rent"
-                  currentSortField={sortField}
-                  sortDirection={sortDirection}
-                  onSort={handleSort}
-                  align="right"
-                />
-              </th>
-              <th className={`app-subtle-surface ${isCompactMode ? 'py-1.5' : 'py-2.5'} px-3.5 bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800`}>
-                <SortableHeader
-                  label="Bank Account"
-                  field="bank"
-                  currentSortField={sortField}
-                  sortDirection={sortDirection}
-                  onSort={handleSort}
-                  align="left"
-                />
-              </th>
-              <th className={`app-subtle-surface ${isCompactMode ? 'py-1.5' : 'py-2.5'} px-3.5 text-center bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800`}>
-                <SortableHeader
-                  label="Type"
-                  field="type"
-                  currentSortField={sortField}
-                  sortDirection={sortDirection}
-                  onSort={handleSort}
-                  align="center"
-                />
-              </th>
-              <th className={`app-subtle-surface ${isCompactMode ? 'py-1.5' : 'py-2.5'} px-3.5 text-center bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800`}>
-                <SortableHeader
-                  label="Status"
-                  field="status"
-                  currentSortField={sortField}
-                  sortDirection={sortDirection}
-                  onSort={handleSort}
-                  align="center"
-                />
-              </th>
-              <th className={`app-subtle-surface ${isCompactMode ? 'py-1.5' : 'py-2.5'} px-3.5 text-right font-semibold uppercase tracking-wider text-[10px] text-zinc-600 dark:text-zinc-400 bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 rounded-tr-lg`}>
-                Actions
-              </th>
-            </tr>
-          </thead>
+              <tr>
+                <th className={`app-subtle-surface ${isCompactMode ? 'py-1.5' : 'py-2.5'} px-3.5 bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 rounded-tl-lg`}>
+                  <SortableHeader
+                    label="Full Name"
+                    field="name"
+                    currentSortField={sortField}
+                    sortDirection={sortDirection}
+                    onSort={handleSort}
+                    align="left"
+                  />
+                </th>
+                <th className={`app-subtle-surface ${isCompactMode ? 'py-1.5' : 'py-2.5'} px-3.5 bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800`}>
+                  <SortableHeader
+                    label="Department & Role"
+                    field="department"
+                    currentSortField={sortField}
+                    sortDirection={sortDirection}
+                    onSort={handleSort}
+                    align="left"
+                  />
+                </th>
+                <th className={`app-subtle-surface ${isCompactMode ? 'py-1.5' : 'py-2.5'} px-3.5 text-right bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800`}>
+                  <SortableHeader
+                    label={salaryCalculationMode === 'net-to-gross' ? 'Target Net Pay' : 'Monthly Gross'}
+                    field="gross"
+                    currentSortField={sortField}
+                    sortDirection={sortDirection}
+                    onSort={handleSort}
+                    align="right"
+                  />
+                </th>
+                <th className={`app-subtle-surface ${isCompactMode ? 'py-1.5' : 'py-2.5'} px-3.5 text-right bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800`}>
+                  <SortableHeader
+                    label="Annual Rent"
+                    field="rent"
+                    currentSortField={sortField}
+                    sortDirection={sortDirection}
+                    onSort={handleSort}
+                    align="right"
+                  />
+                </th>
+                <th className={`app-subtle-surface ${isCompactMode ? 'py-1.5' : 'py-2.5'} px-3.5 bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800`}>
+                  <SortableHeader
+                    label="Bank Account"
+                    field="bank"
+                    currentSortField={sortField}
+                    sortDirection={sortDirection}
+                    onSort={handleSort}
+                    align="left"
+                  />
+                </th>
+                <th className={`app-subtle-surface ${isCompactMode ? 'py-1.5' : 'py-2.5'} px-3.5 text-center bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800`}>
+                  <SortableHeader
+                    label="Type"
+                    field="type"
+                    currentSortField={sortField}
+                    sortDirection={sortDirection}
+                    onSort={handleSort}
+                    align="center"
+                  />
+                </th>
+                <th className={`app-subtle-surface ${isCompactMode ? 'py-1.5' : 'py-2.5'} px-3.5 text-center bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800`}>
+                  <SortableHeader
+                    label="Status"
+                    field="status"
+                    currentSortField={sortField}
+                    sortDirection={sortDirection}
+                    onSort={handleSort}
+                    align="center"
+                  />
+                </th>
+                <th className={`app-subtle-surface ${isCompactMode ? 'py-1.5' : 'py-2.5'} px-3.5 text-right font-semibold uppercase tracking-wider text-[10px] text-zinc-600 dark:text-zinc-400 bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 rounded-tr-lg`}>
+                  Actions
+                </th>
+              </tr>
+            </thead>
             <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/50">
               {filteredEmployees.length === 0 ? (
                 <tr>
@@ -1212,12 +1271,12 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
                   const isDropUp = paginatedEmployees.length >= 4
                     ? index >= paginatedEmployees.length - 2
                     : paginatedEmployees.length === 3
-                    ? index === 2
-                    : false;
+                      ? index === 2
+                      : false;
 
                   return (
-                    <tr 
-                      key={emp.id} 
+                    <tr
+                      key={emp.id}
                       onClick={(e) => {
                         const target = e.target as HTMLElement;
                         if (target.closest('button, select, a, input, .employee-actions-menu')) return;
@@ -1265,13 +1324,11 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
                               setReactivatingEmp(emp);
                             }
                           }}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium transition border ${
-                            isWriteDisabled ? 'cursor-default opacity-90' : 'cursor-pointer'
-                          } ${
-                            emp.status === 'Active' 
-                              ? `app-positive-badge bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 ${!isWriteDisabled ? 'hover:bg-emerald-500/20' : ''} border-emerald-500/20` 
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium transition border ${isWriteDisabled ? 'cursor-default opacity-90' : 'cursor-pointer'
+                            } ${emp.status === 'Active'
+                              ? `app-positive-badge bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 ${!isWriteDisabled ? 'hover:bg-emerald-500/20' : ''} border-emerald-500/20`
                               : `bg-zinc-500/10 text-zinc-500 dark:text-zinc-400 ${!isWriteDisabled ? 'hover:bg-zinc-500/20' : ''} border-zinc-500/20`
-                          }`}
+                            }`}
                           title={isWriteDisabled ? `Status: ${emp.status}` : (emp.status === 'Active' ? 'Click to mark as inactive / exited' : 'Click to re-activate / re-hire')}
                         >
                           <span className={`w-1.5 h-1.5 rounded-full ${emp.status === 'Active' ? 'bg-emerald-500' : 'bg-zinc-400'}`} />
@@ -1300,22 +1357,21 @@ export const EmployeeListView: React.FC<EmployeeListViewProps> = ({
                                 setActiveMenuEmpId(emp.id);
                               }
                             }}
-                            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                              activeMenuEmpId === emp.id
-                                ? 'bg-zinc-200 dark:bg-zinc-700 text-zinc-900 dark:text-zinc-100'
-                                : 'text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                            }`}
+                            className={`p-1.5 rounded-md transition-colors cursor-pointer ${activeMenuEmpId === emp.id
+                              ? 'bg-zinc-200 dark:bg-zinc-700 text-zinc-900 dark:text-zinc-100'
+                              : 'text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                              }`}
                             title="Actions menu"
                           >
                             <MoreVertical className="w-4 h-4" />
                           </button>
 
                           {activeMenuEmpId === emp.id && menuCoords && (
-                            <div 
-                              style={{ 
+                            <div
+                              style={{
                                 top: menuCoords.top !== undefined ? `${menuCoords.top}px` : undefined,
                                 bottom: menuCoords.bottom !== undefined ? `${menuCoords.bottom}px` : undefined,
-                                right: `${menuCoords.right}px` 
+                                right: `${menuCoords.right}px`
                               }}
                               className="app-surface-card fixed w-48 bg-white dark:bg-[#18181d] border border-zinc-200 dark:border-zinc-800 rounded-lg shadow-2xl py-1 text-xs z-[9999] animate-in fade-in text-left employee-actions-dropdown"
                             >
