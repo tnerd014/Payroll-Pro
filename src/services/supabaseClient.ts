@@ -1775,7 +1775,6 @@ export async function saveTeamMemberToCloud(member: TeamMember): Promise<{
     if (member.password !== undefined) {
       const hashedPassword = hashCredential(member.password);
       payload.password = hashedPassword;
-      payload.pin = hashedPassword;
     }
     if (member.passwordHint !== undefined) payload.password_hint = member.passwordHint;
     if (member.securityQuestion !== undefined) payload.security_question = member.securityQuestion;
@@ -1804,7 +1803,6 @@ export async function saveTeamMemberToCloud(member: TeamMember): Promise<{
       if (member.password !== undefined) {
         const hp = hashCredential(member.password);
         basePayload.password = hp;
-        basePayload.pin = hp;
       }
       if (member.securityQuestion !== undefined) basePayload.security_question = member.securityQuestion;
       if (member.securityAnswer !== undefined) basePayload.security_answer = member.securityAnswer ? hashCredential(member.securityAnswer) : '';

@@ -425,7 +425,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
     if (newPw.length < 6) { setPasswordError('Password must be at least 6 characters.'); return; }
     if (newPw !== confirmPw) { setPasswordError('Passwords do not match.'); return; }
     setIsSaving(true);
-    const updated: TeamMember = { ...currentUser, password: newPw, pin: newPw, passwordHint: passwordHint.trim() || undefined, mustChangePassword: false, updatedAt: new Date().toISOString() };
+    const updated: TeamMember = { ...currentUser, password: newPw, passwordHint: passwordHint.trim() || undefined, mustChangePassword: false, updatedAt: new Date().toISOString() };
     setActiveTeamMember(updated);
     if (onUpdateCurrentUser) onUpdateCurrentUser(updated);
     await saveTeamMemberToCloud(updated);

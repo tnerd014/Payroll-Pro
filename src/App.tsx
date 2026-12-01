@@ -59,17 +59,24 @@ export const App: React.FC = () => {
   // Inactivity Auto-Lock State & Timers
   const [isScreenLocked, setIsScreenLocked] = useState(false);
   const [lockPinAttempt, setLockPinAttempt] = useState('');
+  const [lockPinDigits, setLockPinDigits] = useState<string[]>(['', '', '', '']);
+  const [lockUnlockMode, setLockUnlockMode] = useState<'pin' | 'password'>('pin');
   const [lockError, setLockError] = useState<string | null>(null);
   const [isBiometricTesting, setIsBiometricTesting] = useState(false);
   const [lockClock, setLockClock] = useState<Date>(() => new Date());
   const lastActivityRef = useRef(Date.now());
+  const pinInputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => {
     if (!isScreenLocked) return;
     setLockClock(new Date());
+    setLockError(null);
+    setLockPinAttempt('');
+    setLockPinDigits(['', '', '', '']);
+    setLockUnlockMode(authenticatedMember?.pin ? 'pin' : 'password');
     const id = setInterval(() => setLockClock(new Date()), 15000);
     return () => clearInterval(id);
-  }, [isScreenLocked]);
+  }, [isScreenLocked, authenticatedMember?.pin]);
 
   useEffect(() => {
     const checkAndLockIfExpired = () => {
@@ -139,22 +146,85 @@ export const App: React.FC = () => {
     };
   }, [isScreenLocked]);
 
-  const handleUnlockScreen = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
+  const verifyLockCredential = (attempt: string, mode: 'pin' | 'password') => {
     setLockError(null);
     if (!authenticatedMember) {
       setIsScreenLocked(false);
       return;
     }
-    const cleanAttempt = lockPinAttempt.trim();
+    const cleanAttempt = attempt.trim();
     const isPinMatch = Boolean(authenticatedMember.pin && verifyCredential(cleanAttempt, authenticatedMember.pin));
     const isPassMatch = Boolean(authenticatedMember.password && verifyCredential(cleanAttempt, authenticatedMember.password));
     if (isPinMatch || isPassMatch) {
       setIsScreenLocked(false);
       setLockPinAttempt('');
+      setLockPinDigits(['', '', '', '']);
       lastActivityRef.current = Date.now();
+    } else if (mode === 'pin') {
+      setLockError('Incorrect PIN');
+      setLockPinDigits(['', '', '', '']);
+      setTimeout(() => pinInputRefs.current[0]?.focus(), 0);
     } else {
-      setLockError('Incorrect PIN or password');
+      setLockError('Incorrect password');
+    }
+  };
+
+  const handleUnlockScreen = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (lockUnlockMode === 'pin') {
+      verifyLockCredential(lockPinDigits.join(''), 'pin');
+    } else {
+      verifyLockCredential(lockPinAttempt, 'password');
+    }
+  };
+
+  const handlePinDigitChange = (index: number, rawValue: string) => {
+    const digit = rawValue.replace(/\D/g, '').slice(-1);
+    const next = [...lockPinDigits];
+    next[index] = digit;
+    setLockPinDigits(next);
+    if (lockError) setLockError(null);
+
+    if (digit && index < 3) {
+      pinInputRefs.current[index + 1]?.focus();
+    }
+    if (digit && next.every((d) => d.length === 1)) {
+      verifyLockCredential(next.join(''), 'pin');
+    }
+  };
+
+  const handlePinDigitKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Backspace') {
+      if (lockPinDigits[index]) {
+        const next = [...lockPinDigits];
+        next[index] = '';
+        setLockPinDigits(next);
+      } else if (index > 0) {
+        const next = [...lockPinDigits];
+        next[index - 1] = '';
+        setLockPinDigits(next);
+        pinInputRefs.current[index - 1]?.focus();
+      }
+      e.preventDefault();
+    } else if (e.key === 'ArrowLeft' && index > 0) {
+      pinInputRefs.current[index - 1]?.focus();
+    } else if (e.key === 'ArrowRight' && index < 3) {
+      pinInputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handlePinPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    e.preventDefault();
+    const digits = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 4).split('');
+    if (digits.length === 0) return;
+    const next = ['', '', '', ''];
+    digits.forEach((d, i) => { next[i] = d; });
+    setLockPinDigits(next);
+    if (lockError) setLockError(null);
+    if (digits.length === 4) {
+      verifyLockCredential(next.join(''), 'pin');
+    } else {
+      pinInputRefs.current[Math.min(digits.length, 3)]?.focus();
     }
   };
 
@@ -167,6 +237,7 @@ export const App: React.FC = () => {
     if (res.success) {
       setIsScreenLocked(false);
       setLockPinAttempt('');
+      setLockPinDigits(['', '', '', '']);
       lastActivityRef.current = Date.now();
     } else {
       setLockError(res.error || 'Biometric scan failed');
@@ -651,40 +722,79 @@ export const App: React.FC = () => {
           </p>
         )}
 
-        <form onSubmit={handleUnlockScreen} className="w-full flex items-center gap-2">
-          <div className="relative flex-1">
-            <input
-              type="password"
-              autoFocus
-              placeholder="PIN or Password"
-              value={lockPinAttempt}
-              onChange={(e) => setLockPinAttempt(e.target.value)}
-              className="w-full h-11 rounded-full bg-zinc-900/[0.06] hover:bg-zinc-900/[0.09] focus:bg-white/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.11] dark:focus:bg-white/[0.13] border border-zinc-900/10 focus:border-zinc-900/25 dark:border-white/12 dark:focus:border-white/30 pl-5 pr-11 text-sm text-zinc-900 dark:text-white placeholder:text-zinc-500/70 dark:placeholder:text-zinc-400/70 placeholder:text-xs focus:outline-none transition"
-            />
-            <button
-              type="submit"
-              disabled={!lockPinAttempt}
-              title="Unlock"
-              aria-label="Unlock"
-              className="app-primary-btn absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-100 dark:text-zinc-950 flex items-center justify-center transition cursor-pointer disabled:opacity-25 disabled:cursor-not-allowed active:scale-95"
-            >
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
+        {lockUnlockMode === 'pin' ? (
+          <div className="w-full flex flex-col items-center gap-3">
+            <div className="flex items-center justify-center gap-2.5">
+              {lockPinDigits.map((digit, idx) => (
+                <input
+                  key={idx}
+                  ref={(el) => { pinInputRefs.current[idx] = el; }}
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={1}
+                  autoFocus={idx === 0}
+                  aria-label={`PIN digit ${idx + 1}`}
+                  value={digit}
+                  onChange={(e) => handlePinDigitChange(idx, e.target.value)}
+                  onKeyDown={(e) => handlePinDigitKeyDown(idx, e)}
+                  onPaste={handlePinPaste}
+                  className="w-12 h-12 text-center text-lg font-semibold rounded-2xl bg-zinc-900/[0.06] hover:bg-zinc-900/[0.09] focus:bg-white/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.11] dark:focus:bg-white/[0.14] border border-zinc-900/10 focus:border-zinc-900/30 dark:border-white/12 dark:focus:border-white/35 text-zinc-900 dark:text-white focus:outline-none transition"
+                />
+              ))}
 
-          {authenticatedMember.biometricEnabled && (
-            <button
-              type="button"
-              onClick={handleBiometricUnlock}
-              disabled={isBiometricTesting}
-              title="Unlock with Biometric Passkey"
-              aria-label="Unlock with Biometric Passkey"
-              className="w-11 h-11 rounded-full bg-zinc-900/[0.06] hover:bg-zinc-900/[0.11] dark:bg-white/[0.08] dark:hover:bg-white/[0.14] text-zinc-700 dark:text-zinc-200 border border-zinc-900/10 dark:border-white/12 flex items-center justify-center cursor-pointer transition shrink-0 active:scale-95"
-            >
-              <Fingerprint className="w-4 h-4" />
-            </button>
-          )}
-        </form>
+              {authenticatedMember.biometricEnabled && (
+                <button
+                  type="button"
+                  onClick={handleBiometricUnlock}
+                  disabled={isBiometricTesting}
+                  title="Unlock with Biometric Passkey"
+                  aria-label="Unlock with Biometric Passkey"
+                  className="w-12 h-12 rounded-2xl bg-zinc-900/[0.06] hover:bg-zinc-900/[0.11] dark:bg-white/[0.08] dark:hover:bg-white/[0.14] text-zinc-700 dark:text-zinc-200 border border-zinc-900/10 dark:border-white/12 flex items-center justify-center cursor-pointer transition shrink-0 active:scale-95"
+                >
+                  <Fingerprint className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="w-full flex flex-col items-center gap-3">
+            <form onSubmit={handleUnlockScreen} className="w-full flex items-center gap-2">
+              <div className="relative flex-1">
+                <input
+                  type="password"
+                  autoFocus
+                  placeholder="Enter password"
+                  value={lockPinAttempt}
+                  onChange={(e) => setLockPinAttempt(e.target.value)}
+                  className="w-full h-11 rounded-full bg-zinc-900/[0.06] hover:bg-zinc-900/[0.09] focus:bg-white/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.11] dark:focus:bg-white/[0.13] border border-zinc-900/10 focus:border-zinc-900/25 dark:border-white/12 dark:focus:border-white/30 pl-5 pr-11 text-sm text-zinc-900 dark:text-white placeholder:text-zinc-500/70 dark:placeholder:text-zinc-400/70 placeholder:text-xs focus:outline-none transition"
+                />
+                <button
+                  type="submit"
+                  disabled={!lockPinAttempt}
+                  title="Unlock"
+                  aria-label="Unlock"
+                  className="app-primary-btn absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-100 dark:text-zinc-950 flex items-center justify-center transition cursor-pointer disabled:opacity-25 disabled:cursor-not-allowed active:scale-95"
+                >
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              {authenticatedMember.biometricEnabled && (
+                <button
+                  type="button"
+                  onClick={handleBiometricUnlock}
+                  disabled={isBiometricTesting}
+                  title="Unlock with Biometric Passkey"
+                  aria-label="Unlock with Biometric Passkey"
+                  className="w-11 h-11 rounded-full bg-zinc-900/[0.06] hover:bg-zinc-900/[0.11] dark:bg-white/[0.08] dark:hover:bg-white/[0.14] text-zinc-700 dark:text-zinc-200 border border-zinc-900/10 dark:border-white/12 flex items-center justify-center cursor-pointer transition shrink-0 active:scale-95"
+                >
+                  <Fingerprint className="w-4 h-4" />
+                </button>
+              )}
+            </form>
+          </div>
+        )}
       </div>
 
       {/* Bottom: Subtle Sign Out */}
