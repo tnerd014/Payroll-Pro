@@ -240,6 +240,16 @@ export async function checkBiometricSupport(): Promise<BiometricCapability> {
   }
 
   // 2. WebAuthn for Windows Hello / Browsers
+  const isFileOrigin = typeof window !== 'undefined' && window.location?.protocol === 'file:';
+  if (isFileOrigin) {
+    return {
+      isSupported: false,
+      platformAuthenticatorAvailable: false,
+      type: 'unsupported',
+      description: 'Biometric passkey is unavailable in standalone desktop mode. Use your 4-digit PIN instead.',
+    };
+  }
+
   const hasWebAuthn = typeof window !== 'undefined' && 
     Boolean(window.PublicKeyCredential) && 
     Boolean(navigator.credentials?.create);
@@ -297,6 +307,13 @@ export async function registerBiometric(
 
   // 2. WebAuthn for Windows / Web
   try {
+    if (typeof window !== 'undefined' && window.location?.protocol === 'file:') {
+      return {
+        success: false,
+        error: 'Biometric passkey is unavailable in standalone desktop mode. Use your 4-digit PIN instead.',
+      };
+    }
+
     if (typeof window === 'undefined' || !window.PublicKeyCredential || !navigator.credentials?.create) {
       return { 
         success: false, 
@@ -398,6 +415,10 @@ export async function verifyBiometric(userId: string, allowMfaPrompt = false): P
     }
 
     // 2. WebAuthn for Windows / Web
+    if (typeof window !== 'undefined' && window.location?.protocol === 'file:') {
+      return { success: false, error: 'Biometric passkey is unavailable in standalone desktop mode. Use your 4-digit PIN instead.' };
+    }
+
     if (!window.PublicKeyCredential || !navigator.credentials) {
       return { success: false, error: 'Biometric authentication is not supported on this device.' };
     }

@@ -1056,10 +1056,10 @@ export const CloudStaffGate: React.FC<CloudStaffGateProps> = ({
                       onClick={handleBiometricLogin}
                       disabled={isLoggingIn || isBiometricLoading}
                       title="Quick Sign In with Fingerprint / Windows Hello"
-                      className="h-9 w-9 bg-violet-50 dark:bg-violet-950/60 hover:bg-violet-100 dark:hover:bg-violet-900/60 text-violet-600 dark:text-violet-400 border border-violet-200 dark:border-violet-800 rounded-lg flex items-center justify-center cursor-pointer transition shadow-xs shrink-0 disabled:opacity-50"
+                      className="h-9 w-9 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800/80 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700/80 rounded-lg flex items-center justify-center cursor-pointer transition shadow-xs shrink-0 disabled:opacity-50"
                     >
                       {isBiometricLoading ? (
-                        <RefreshCw className="w-4 h-4 animate-spin text-violet-600 dark:text-violet-400" />
+                        <RefreshCw className="w-4 h-4 animate-spin text-zinc-600 dark:text-zinc-300" />
                       ) : (
                         <Fingerprint className="w-4 h-4" />
                       )}
