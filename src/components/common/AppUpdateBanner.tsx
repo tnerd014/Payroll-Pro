@@ -8,7 +8,13 @@ import {
   ExternalLink,
   AlertCircle
 } from 'lucide-react';
-import { formatDownloadTelemetry } from '../../utils/releaseUpdate';
+import {
+  DEFAULT_APP_VERSION,
+  checkForGithubReleaseUpdate,
+  formatDownloadTelemetry,
+  getRuntimeAppVersion,
+  startAndroidApkUpdate,
+} from '../../utils/releaseUpdate';
 
 export interface AppUpdateState {
   status: 'idle' | 'available' | 'downloading' | 'downloaded' | 'error';
@@ -43,6 +49,7 @@ export const AppUpdateBanner: React.FC = () => {
 
   const [isDismissed, setIsDismissed] = useState(false);
   const [isInstalling, setIsInstalling] = useState(false);
+  const isAndroidNative = typeof window !== 'undefined' && Boolean((window as any).AndroidUpdater?.downloadAndInstall);
 
   useEffect(() => {
     // Global helper for testing in browser console or settings button
@@ -97,10 +104,60 @@ export const AppUpdateBanner: React.FC = () => {
     };
     window.addEventListener('mock-app-update-state', handleMockEvent);
 
+    const handleAndroidUpdateState = (e: any) => {
+      if (e.detail) {
+        (window as any).__isMockingUpdate = false;
+        const nextState = e.detail as AppUpdateState;
+        setUpdateState(nextState);
+        if (nextState.status === 'downloading' || nextState.status === 'downloaded' || nextState.status === 'error') {
+          setIsDismissed(false);
+        }
+        if (nextState.status !== 'downloaded') {
+          setIsInstalling(false);
+        }
+      }
+    };
+    window.addEventListener('android-app-update-state', handleAndroidUpdateState);
+
     const electronAPI = (typeof window !== 'undefined' ? (window as any).electronAPI : undefined);
+    const androidUpdater = (typeof window !== 'undefined' ? (window as any).AndroidUpdater : undefined);
+
+    let androidCheckTimer: ReturnType<typeof setTimeout> | null = null;
+    if (!electronAPI && androidUpdater?.downloadAndInstall) {
+      androidCheckTimer = setTimeout(async () => {
+        try {
+          const currentVer = await getRuntimeAppVersion(DEFAULT_APP_VERSION);
+          const result = await checkForGithubReleaseUpdate(currentVer);
+          if (result?.success && result.updateAvailable && result.latestVersion) {
+            const apkUrl = result.assetUrls?.androidApk || result.assetUrl || '';
+            if (apkUrl) {
+              setUpdateState(prev => {
+                if (prev.status === 'downloading' || prev.status === 'downloaded') return prev;
+                return {
+                  status: 'available',
+                  version: result.currentVersion,
+                  latestVersion: result.latestVersion || '',
+                  releaseUrl: result.releaseUrl || '',
+                  downloadUrl: apkUrl,
+                  downloadPath: '',
+                  downloadPercent: 0,
+                  message: `Payroll Pro v${result.latestVersion} is available`,
+                  restartRequired: false,
+                };
+              });
+            }
+          }
+        } catch {
+          // Ignore silent background update check failure on Android
+        }
+      }, 4500);
+    }
+
     if (!electronAPI) {
       return () => {
+        if (androidCheckTimer) clearTimeout(androidCheckTimer);
         window.removeEventListener('mock-app-update-state', handleMockEvent);
+        window.removeEventListener('android-app-update-state', handleAndroidUpdateState);
       };
     }
 
@@ -127,12 +184,14 @@ export const AppUpdateBanner: React.FC = () => {
       });
       return () => {
         window.removeEventListener('mock-app-update-state', handleMockEvent);
+        window.removeEventListener('android-app-update-state', handleAndroidUpdateState);
         unsubscribe?.();
       };
     }
 
     return () => {
       window.removeEventListener('mock-app-update-state', handleMockEvent);
+      window.removeEventListener('android-app-update-state', handleAndroidUpdateState);
     };
   }, []);
 
@@ -149,6 +208,11 @@ export const AppUpdateBanner: React.FC = () => {
       } catch (err) {
         console.error('Failed to start update download:', err);
       }
+    }
+
+    if (isAndroidNative && updateState.downloadUrl && !(window as any).__isMockingUpdate) {
+      startAndroidApkUpdate(updateState.downloadUrl, updateState.latestVersion, updateState.releaseUrl);
+      return;
     }
 
     // Mock progress simulation for interactive UI demonstration
@@ -191,6 +255,19 @@ export const AppUpdateBanner: React.FC = () => {
       return;
     }
 
+    const androidUpdater = (window as any).AndroidUpdater;
+    if (androidUpdater?.installDownloadedApk && !(window as any).__isMockingUpdate) {
+      setIsInstalling(true);
+      try {
+        androidUpdater.installDownloadedApk();
+      } catch (err) {
+        console.error('Failed to launch Android installer:', err);
+      } finally {
+        setTimeout(() => setIsInstalling(false), 1200);
+      }
+      return;
+    }
+
     // Mock simulation
     setIsInstalling(true);
     setTimeout(() => {
@@ -204,12 +281,22 @@ export const AppUpdateBanner: React.FC = () => {
 
   const handleOpenReleaseNotes = () => {
     const electronAPI = (window as any).electronAPI;
+    const androidUpdater = (window as any).AndroidUpdater;
     if (updateState.releaseUrl) {
       if (electronAPI?.openUpdateRelease) {
         electronAPI.openUpdateRelease(updateState.releaseUrl);
+      } else if (androidUpdater?.openUrl) {
+        androidUpdater.openUrl(updateState.releaseUrl);
       } else {
         window.open(updateState.releaseUrl, '_blank');
       }
+    }
+  };
+
+  const handleCancelAndroidDownload = () => {
+    const androidUpdater = (window as any).AndroidUpdater;
+    if (androidUpdater?.cancelDownload) {
+      androidUpdater.cancelDownload();
     }
   };
 
@@ -226,7 +313,7 @@ export const AppUpdateBanner: React.FC = () => {
   if (isDismissed && updateState.status === 'available') return null;
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 max-w-sm w-full mx-4 sm:mx-0 animate-in slide-in-from-bottom-3 duration-300 pointer-events-auto">
+    <div className="fixed bottom-20 sm:bottom-4 inset-x-3 sm:inset-x-auto sm:right-4 z-50 sm:max-w-sm sm:w-full animate-in slide-in-from-bottom-3 duration-300 pointer-events-auto">
       <div className="app-surface-card bg-white/95 dark:bg-[#121215]/95 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-lg p-4 text-zinc-900 dark:text-zinc-100 select-none relative overflow-hidden backdrop-blur-md">
 
         {/* STATE 1: Update Available */}
@@ -299,9 +386,21 @@ export const AppUpdateBanner: React.FC = () => {
                     Downloading v{updateState.latestVersion}
                   </span>
                 </div>
-                <span className="font-mono font-semibold text-blue-600 dark:text-blue-400">
-                  {updateState.downloadPercent}%
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono font-semibold text-blue-600 dark:text-blue-400">
+                    {updateState.downloadPercent}%
+                  </span>
+                  {isAndroidNative && (
+                    <button
+                      type="button"
+                      onClick={handleCancelAndroidDownload}
+                      className="w-5 h-5 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition cursor-pointer"
+                      title="Cancel download"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Animated Gradient Progress Bar */}
@@ -336,7 +435,11 @@ export const AppUpdateBanner: React.FC = () => {
                   </span>
                 </div>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Download finished. Restart to apply the new version.
+                  {updateState.message && isAndroidNative
+                    ? updateState.message
+                    : isAndroidNative
+                      ? 'Download finished. Tap Install Update to apply the new version.'
+                      : 'Download finished. Restart to apply the new version.'}
                 </p>
               </div>
             </div>
@@ -349,7 +452,11 @@ export const AppUpdateBanner: React.FC = () => {
                 className="app-primary-btn flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
               >
                 <RotateCw className={`w-3.5 h-3.5 ${isInstalling ? 'animate-spin' : ''}`} />
-                <span>{isInstalling ? 'Restarting…' : 'Restart to Update'}</span>
+                <span>
+                  {isInstalling
+                    ? (isAndroidNative ? 'Opening Installer…' : 'Restarting…')
+                    : (isAndroidNative ? 'Install Update' : 'Restart to Update')}
+                </span>
               </button>
 
               <button

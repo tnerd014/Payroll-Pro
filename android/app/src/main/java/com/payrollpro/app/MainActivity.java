@@ -10,6 +10,7 @@ import android.print.PdfPrintHelper;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
+import android.provider.Settings;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
@@ -18,8 +19,15 @@ import androidx.annotation.NonNull;
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import com.getcapacitor.BridgeActivity;
+import java.io.BufferedInputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.Properties;
 import java.util.concurrent.Executor;
 import javax.activation.DataHandler;
@@ -37,6 +45,14 @@ import javax.mail.util.ByteArrayDataSource;
 import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
+    private volatile boolean isApkDownloadRunning = false;
+    private volatile boolean cancelApkDownloadRequested = false;
+    private volatile String lastDownloadedApkPath = "";
+    private volatile String lastUpdateVersion = "";
+    private volatile String lastUpdateDownloadUrl = "";
+    private volatile String lastUpdateReleaseUrl = "";
+    private volatile String pendingInstallApkPath = "";
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -62,10 +78,197 @@ public class MainActivity extends BridgeActivity {
         setupBiometricBridge();
         setupSmtpBridge();
         setupUpdaterBridge();
+        resumePendingApkInstallIfAllowed();
+    }
+
+    private void emitAndroidUpdateState(
+            String status,
+            String latestVersion,
+            String downloadUrl,
+            String releaseUrl,
+            String downloadPath,
+            int downloadPercent,
+            long downloadedBytes,
+            long totalBytes,
+            long speedBytesPerSec,
+            long etaSeconds,
+            String message
+    ) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("status", status);
+            obj.put("version", getInstalledVersionName());
+            obj.put("latestVersion", latestVersion != null ? latestVersion : "");
+            obj.put("downloadUrl", downloadUrl != null ? downloadUrl : "");
+            obj.put("releaseUrl", releaseUrl != null ? releaseUrl : "");
+            obj.put("downloadPath", downloadPath != null ? downloadPath : "");
+            obj.put("downloadPercent", downloadPercent);
+            obj.put("downloadedBytes", downloadedBytes);
+            obj.put("totalBytes", totalBytes);
+            obj.put("speedBytesPerSec", speedBytesPerSec);
+            if (etaSeconds >= 0) {
+                obj.put("etaSeconds", etaSeconds);
+            } else {
+                obj.put("etaSeconds", JSONObject.NULL);
+            }
+            obj.put("message", message != null ? message : "");
+            obj.put("restartRequired", "downloaded".equals(status));
+            obj.put("platform", "android");
+
+            final String payload = obj.toString();
+            runOnUiThread(() -> {
+                try {
+                    if (getBridge() != null && getBridge().getWebView() != null) {
+                        String js = "window.dispatchEvent(new CustomEvent('android-app-update-state', { detail: " + payload + " }));";
+                        getBridge().getWebView().evaluateJavascript(js, null);
+                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+            });
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private String getInstalledVersionName() {
+        try {
+            PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return pInfo.versionName != null ? pInfo.versionName : "1.1.9";
+        } catch (Exception e) {
+            return "1.1.9";
+        }
+    }
+
+    private void resumePendingApkInstallIfAllowed() {
+        if (pendingInstallApkPath == null || pendingInstallApkPath.isEmpty()) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+            return;
+        }
+        String path = pendingInstallApkPath;
+        pendingInstallApkPath = "";
+        File apkFile = new File(path);
+        if (apkFile.exists() && apkFile.length() > 0) {
+            installApkFile(apkFile);
+        }
+    }
+
+    private void installApkFile(final File apkFile) {
+        if (apkFile == null || !apkFile.exists()) {
+            emitAndroidUpdateState(
+                    "error",
+                    lastUpdateVersion,
+                    lastUpdateDownloadUrl,
+                    lastUpdateReleaseUrl,
+                    "",
+                    0,
+                    0,
+                    0,
+                    0,
+                    -1,
+                    "Downloaded APK file could not be found. Please retry."
+            );
+            return;
+        }
+
+        runOnUiThread(() -> {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+                    pendingInstallApkPath = apkFile.getAbsolutePath();
+                    emitAndroidUpdateState(
+                            "downloaded",
+                            lastUpdateVersion,
+                            lastUpdateDownloadUrl,
+                            lastUpdateReleaseUrl,
+                            apkFile.getAbsolutePath(),
+                            100,
+                            apkFile.length(),
+                            apkFile.length(),
+                            0,
+                            0,
+                            "Enable 'Install unknown apps' for Payroll Pro, then return to complete the update."
+                    );
+                    Intent settingsIntent = new Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + getPackageName())
+                    );
+                    settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(settingsIntent);
+                    return;
+                }
+
+                Uri apkUri = FileProvider.getUriForFile(
+                        MainActivity.this,
+                        getPackageName() + ".fileprovider",
+                        apkFile
+                );
+                Intent installIntent = new Intent(Intent.ACTION_VIEW);
+                installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(installIntent);
+            } catch (Exception e) {
+                e.printStackTrace();
+                emitAndroidUpdateState(
+                        "error",
+                        lastUpdateVersion,
+                        lastUpdateDownloadUrl,
+                        lastUpdateReleaseUrl,
+                        apkFile.getAbsolutePath(),
+                        100,
+                        apkFile.length(),
+                        apkFile.length(),
+                        0,
+                        -1,
+                        "Unable to open Android installer: " + (e.getMessage() != null ? e.getMessage() : "Unknown error")
+                );
+            }
+        });
+    }
+
+    private HttpURLConnection openConnectionFollowingRedirects(String initialUrl) throws Exception {
+        String currentUrl = initialUrl;
+        for (int hop = 0; hop < 10; hop++) {
+            URL url = new URL(currentUrl);
+            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(20000);
+            conn.setReadTimeout(30000);
+            conn.setRequestProperty("User-Agent", "PayrollPro-Android-Updater");
+            conn.setRequestProperty("Accept", "application/octet-stream,*/*");
+            int code = conn.getResponseCode();
+            if (code == HttpURLConnection.HTTP_MOVED_PERM
+                    || code == HttpURLConnection.HTTP_MOVED_TEMP
+                    || code == HttpURLConnection.HTTP_SEE_OTHER
+                    || code == 307
+                    || code == 308) {
+                String location = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (location == null || location.trim().isEmpty()) {
+                    throw new Exception("Redirect missing Location header.");
+                }
+                URL nextUrl = new URL(url, location);
+                currentUrl = nextUrl.toString();
+                continue;
+            }
+            return conn;
+        }
+        throw new Exception("Too many redirects while downloading update.");
+    }
+
+    private boolean isValidApkZipHeader(File file) {
+        if (file == null || !file.exists() || file.length() < 4) return false;
+        try (FileInputStream fis = new FileInputStream(file)) {
+            byte[] header = new byte[4];
+            int read = fis.read(header);
+            return read == 4 && header[0] == 0x50 && header[1] == 0x4B && header[2] == 0x03 && header[3] == 0x04;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     // ----------------------------------------------
-    // App Updater Bridge (Version & External APK Download)
+    // App Updater Bridge (Version & In-App Native APK Download/Install)
     // ----------------------------------------------
     private void setupUpdaterBridge() {
         try {
@@ -74,12 +277,7 @@ public class MainActivity extends BridgeActivity {
                 webView.addJavascriptInterface(new Object() {
                     @JavascriptInterface
                     public String getVersion() {
-                        try {
-                            PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
-                            return pInfo.versionName != null ? pInfo.versionName : "1.0.9";
-                        } catch (Exception e) {
-                            return "1.0.9";
-                        }
+                        return getInstalledVersionName();
                     }
 
                     @JavascriptInterface
@@ -94,6 +292,187 @@ public class MainActivity extends BridgeActivity {
                                 e.printStackTrace();
                             }
                         });
+                    }
+
+                    @JavascriptInterface
+                    public void cancelDownload() {
+                        cancelApkDownloadRequested = true;
+                    }
+
+                    @JavascriptInterface
+                    public void installDownloadedApk() {
+                        if (lastDownloadedApkPath != null && !lastDownloadedApkPath.isEmpty()) {
+                            installApkFile(new File(lastDownloadedApkPath));
+                        }
+                    }
+
+                    @JavascriptInterface
+                    public void downloadAndInstall(final String downloadUrl, final String version, final String releaseUrl) {
+                        if (downloadUrl == null || downloadUrl.trim().isEmpty()) return;
+                        if (isApkDownloadRunning) return;
+
+                        isApkDownloadRunning = true;
+                        cancelApkDownloadRequested = false;
+                        lastUpdateVersion = version != null ? version.trim() : "";
+                        lastUpdateDownloadUrl = downloadUrl.trim();
+                        lastUpdateReleaseUrl = releaseUrl != null ? releaseUrl.trim() : "";
+
+                        emitAndroidUpdateState(
+                                "downloading",
+                                lastUpdateVersion,
+                                lastUpdateDownloadUrl,
+                                lastUpdateReleaseUrl,
+                                "",
+                                0,
+                                0,
+                                0,
+                                0,
+                                -1,
+                                "Connecting to release server..."
+                        );
+
+                        new Thread(() -> {
+                            HttpURLConnection conn = null;
+                            File partFile = null;
+                            try {
+                                File updatesDir = new File(getCacheDir(), "updates");
+                                if (!updatesDir.exists()) updatesDir.mkdirs();
+
+                                // Clean up older cached APKs to keep storage tidy
+                                File[] oldFiles = updatesDir.listFiles();
+                                if (oldFiles != null) {
+                                    for (File f : oldFiles) {
+                                        try { f.delete(); } catch (Exception ignored) {}
+                                    }
+                                }
+
+                                String safeVer = lastUpdateVersion.replaceAll("[^0-9A-Za-z._-]", "");
+                                if (safeVer.isEmpty()) safeVer = String.valueOf(System.currentTimeMillis());
+                                File finalApkFile = new File(updatesDir, "Payroll-Pro-" + safeVer + ".apk");
+                                partFile = new File(updatesDir, "Payroll-Pro-" + safeVer + ".apk.part");
+
+                                conn = openConnectionFollowingRedirects(lastUpdateDownloadUrl);
+                                int statusCode = conn.getResponseCode();
+                                if (statusCode < 200 || statusCode >= 300) {
+                                    throw new Exception("Server returned HTTP " + statusCode);
+                                }
+
+                                long totalBytes = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                                        ? conn.getContentLengthLong()
+                                        : conn.getContentLength();
+                                long downloadedBytes = 0;
+                                long startTimeMs = System.currentTimeMillis();
+                                long lastEmitMs = 0;
+                                int lastPercent = -1;
+
+                                try (InputStream in = new BufferedInputStream(conn.getInputStream(), 32768);
+                                     FileOutputStream out = new FileOutputStream(partFile)) {
+                                    byte[] buffer = new byte[32768];
+                                    int bytesRead;
+                                    while ((bytesRead = in.read(buffer)) != -1) {
+                                        if (cancelApkDownloadRequested) {
+                                            throw new InterruptedException("Download cancelled");
+                                        }
+                                        out.write(buffer, 0, bytesRead);
+                                        downloadedBytes += bytesRead;
+
+                                        long now = System.currentTimeMillis();
+                                        int percent = totalBytes > 0
+                                                ? (int) Math.min(99, (downloadedBytes * 100L) / totalBytes)
+                                                : 0;
+                                        if (now - lastEmitMs >= 160 || percent != lastPercent) {
+                                            long elapsedMs = Math.max(1, now - startTimeMs);
+                                            long speed = (downloadedBytes * 1000L) / elapsedMs;
+                                            long eta = (totalBytes > 0 && speed > 0)
+                                                    ? Math.max(0, (totalBytes - downloadedBytes) / speed)
+                                                    : -1;
+                                            emitAndroidUpdateState(
+                                                    "downloading",
+                                                    lastUpdateVersion,
+                                                    lastUpdateDownloadUrl,
+                                                    lastUpdateReleaseUrl,
+                                                    "",
+                                                    percent,
+                                                    downloadedBytes,
+                                                    Math.max(totalBytes, 0),
+                                                    speed,
+                                                    eta,
+                                                    "Downloading update..."
+                                            );
+                                            lastEmitMs = now;
+                                            lastPercent = percent;
+                                        }
+                                    }
+                                    out.flush();
+                                }
+
+                                if (totalBytes > 0 && downloadedBytes != totalBytes) {
+                                    throw new Exception("Incomplete download (" + downloadedBytes + " of " + totalBytes + " bytes).");
+                                }
+
+                                if (!isValidApkZipHeader(partFile)) {
+                                    throw new Exception("Downloaded file is not a valid Android APK package.");
+                                }
+
+                                if (finalApkFile.exists()) finalApkFile.delete();
+                                if (!partFile.renameTo(finalApkFile)) {
+                                    throw new Exception("Failed to finalize downloaded APK file.");
+                                }
+
+                                lastDownloadedApkPath = finalApkFile.getAbsolutePath();
+                                emitAndroidUpdateState(
+                                        "downloaded",
+                                        lastUpdateVersion,
+                                        lastUpdateDownloadUrl,
+                                        lastUpdateReleaseUrl,
+                                        lastDownloadedApkPath,
+                                        100,
+                                        finalApkFile.length(),
+                                        finalApkFile.length(),
+                                        0,
+                                        0,
+                                        "Download complete. Launching Android installer..."
+                                );
+
+                                installApkFile(finalApkFile);
+                            } catch (InterruptedException cancelled) {
+                                if (partFile != null && partFile.exists()) partFile.delete();
+                                emitAndroidUpdateState(
+                                        "idle",
+                                        lastUpdateVersion,
+                                        lastUpdateDownloadUrl,
+                                        lastUpdateReleaseUrl,
+                                        "",
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        -1,
+                                        ""
+                                );
+                            } catch (Exception e) {
+                                e.printStackTrace();
+                                if (partFile != null && partFile.exists()) partFile.delete();
+                                emitAndroidUpdateState(
+                                        "error",
+                                        lastUpdateVersion,
+                                        lastUpdateDownloadUrl,
+                                        lastUpdateReleaseUrl,
+                                        "",
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        -1,
+                                        e.getMessage() != null ? e.getMessage() : "Unable to download update."
+                                );
+                            } finally {
+                                if (conn != null) {
+                                    try { conn.disconnect(); } catch (Exception ignored) {}
+                                }
+                                isApkDownloadRunning = false;
+                            }
+                        }, "PayrollPro-ApkUpdater").start();
                     }
                 }, "AndroidUpdater");
             }

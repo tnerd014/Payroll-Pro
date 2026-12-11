@@ -1,7 +1,7 @@
 {
   "name": "PayrollPro",
   "private": true,
-  "version": "1.1.9",
+  "version": "1.1.10",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -65,7 +65,11 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
-      "assets/**/*"
+      "assets/**/*",
+      "!node_modules/@capacitor/**/*",
+      "!node_modules/**/.gradle/**/*",
+      "!node_modules/**/android/build/**/*",
+      "!node_modules/**/ios/**/*"
     ],
     "win": {
       "target": [
@@ -95,6 +99,7 @@
       "runAfterFinish": true,
       "installerIcon": "assets/icon.ico",
       "uninstallerIcon": "assets/icon.ico",
+      "include": "build/installer.nsh",
       "differentialPackage": false
     },
     "compression": "maximum"

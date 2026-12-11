@@ -769,8 +769,13 @@ ipcMain.handle('install-pending-update', async () => {
 
     setTimeout(() => {
       app.isQuitting = true;
-      app.quit();
-    }, 800);
+      try {
+        for (const win of BrowserWindow.getAllWindows()) {
+          try { win.destroy(); } catch { }
+        }
+      } catch { }
+      app.exit(0);
+    }, 500);
     return { success: true, installerPath };
   } catch (error) {
     return {

@@ -25,7 +25,7 @@ import { MONTHS } from '../../store/usePayrollStore';
 import { MobileBottomSheet } from './MobileBottomSheet';
 import { isStandaloneOfflineMode, getSavedCloudConfig, getPrivacyMaskPreference, setPrivacyMaskPreference } from '../../services/supabaseClient';
 import { registerBackHandler } from '../../utils/mobileBackHandler';
-import { checkForGithubReleaseUpdate, openExternalReleaseLink, getRuntimeAppVersion, DEFAULT_APP_VERSION } from '../../utils/releaseUpdate';
+import { checkForGithubReleaseUpdate, openExternalReleaseLink, startAndroidApkUpdate, getRuntimeAppVersion, DEFAULT_APP_VERSION } from '../../utils/releaseUpdate';
 
 interface MobileTopAppBarProps {
   activeView?: AppView;
@@ -146,6 +146,9 @@ export const MobileTopAppBar: React.FC<MobileTopAppBarProps> = ({
 
       const targetUrl = result.assetUrls?.androidApk || result.assetUrl || result.releaseUrl;
       if (targetUrl) {
+        if (startAndroidApkUpdate(targetUrl, result.latestVersion, result.releaseUrl)) {
+          return;
+        }
         openExternalReleaseLink(targetUrl);
       }
     } catch (error) {

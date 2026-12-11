@@ -16,7 +16,7 @@ export interface GitHubReleaseCheckResult {
 }
 
 export const GITHUB_REPO = 'tnerd014/Payroll-Pro';
-export const DEFAULT_APP_VERSION = '1.1.9';
+export const DEFAULT_APP_VERSION = '1.1.10';
 
 export function normalizeReleaseVersion(value: string): string {
   return String(value || '').trim().replace(/^v/i, '');
@@ -176,11 +176,33 @@ export async function checkForGithubReleaseUpdate(currentVersion: string): Promi
   }
 }
 
+export function startAndroidApkUpdate(
+  downloadUrl?: string,
+  latestVersion?: string,
+  releaseUrl?: string
+): boolean {
+  if (!downloadUrl || typeof window === 'undefined') return false;
+  const androidUpdater = (window as any).AndroidUpdater;
+  if (androidUpdater?.downloadAndInstall) {
+    androidUpdater.downloadAndInstall(downloadUrl, latestVersion || '', releaseUrl || '');
+    return true;
+  }
+  return false;
+}
+
 export function openExternalReleaseLink(url?: string): void {
   if (!url) return;
   if (typeof window !== 'undefined' && (window as any).electronAPI?.openUpdateRelease) {
     (window as any).electronAPI.openUpdateRelease(url);
     return;
+  }
+
+  // On Android native app, route direct .apk downloads through the in-app downloader
+  if (typeof window !== 'undefined' && /\.apk(\?.*)?$/i.test(url.trim())) {
+    const verMatch = url.match(/v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/i);
+    if (startAndroidApkUpdate(url.trim(), verMatch?.[1] || '', '')) {
+      return;
+    }
   }
 
   if (typeof window !== 'undefined' && (window as any).AndroidUpdater?.openUrl) {
