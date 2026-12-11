@@ -150,16 +150,35 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
   isReadOnly = false,
 }) => {
   const isAdmin = !currentUser || currentUser.role === 'Admin';
+  const canManageSettings = !currentUser || currentUser.role === 'Admin' || currentUser.role === 'Payroll Officer';
   const isAuditor = currentUser?.role === 'Auditor';
   const isWriteDisabled = isAuditor || isReadOnly;
-  const [activeTab, setActiveTab] = useState<MobileSettingsTab>(initialTab || 'profile');
+  const [activeTab, setActiveTab] = useState<MobileSettingsTab>(() => {
+    if (initialTab === 'audit' && !isAdmin) return 'profile';
+    if ((initialTab === 'email' || initialTab === 'whatsapp') && !canManageSettings) return 'profile';
+    return initialTab || 'profile';
+  });
 
   // Sync external initialTab if requested
   useEffect(() => {
     if (initialTab) {
-      setActiveTab(initialTab);
+      if (initialTab === 'audit' && !isAdmin) {
+        setActiveTab('profile');
+      } else if ((initialTab === 'email' || initialTab === 'whatsapp') && !canManageSettings) {
+        setActiveTab('profile');
+      } else {
+        setActiveTab(initialTab);
+      }
     }
-  }, [initialTab]);
+  }, [initialTab, isAdmin, canManageSettings]);
+
+  useEffect(() => {
+    if (!isAdmin && activeTab === 'audit') {
+      setActiveTab('profile');
+    } else if (!canManageSettings && (activeTab === 'email' || activeTab === 'whatsapp')) {
+      setActiveTab('profile');
+    }
+  }, [isAdmin, canManageSettings, activeTab]);
 
   // Local form state
   const [companyForm, setCompanyForm] = useState<CompanyProfile>(company);
@@ -294,10 +313,10 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
   };
 
   useEffect(() => {
-    if (activeTab === 'audit') {
+    if (activeTab === 'audit' && isAdmin) {
       loadAuditLogs();
     }
-  }, [activeTab, company.id, company.name]);
+  }, [activeTab, isAdmin, company.id, company.name]);
 
   const filteredLogs = useMemo(() => {
     if (!logSearchQuery.trim()) return logs;
@@ -941,7 +960,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
           <span>Excel Sync</span>
         </button>
 
-        {isAdmin && (
+        {canManageSettings && (
           <button
             type="button"
             onClick={() => setActiveTab('email')}
@@ -956,7 +975,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
           </button>
         )}
 
-        {isAdmin && (
+        {canManageSettings && (
           <button
             type="button"
             onClick={() => setActiveTab('whatsapp')}
@@ -971,17 +990,19 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('audit')}
-          className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs transition-all cursor-pointer shrink-0 whitespace-nowrap ${activeTab === 'audit'
-            ? 'app-active-tab bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-50 font-bold shadow-xs'
-            : 'text-zinc-600 dark:text-zinc-300 font-medium hover:text-zinc-900 dark:hover:text-zinc-100'
-            }`}
-        >
-          <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'audit' ? '' : 'text-indigo-600 dark:text-indigo-400'}`} />
-          <span>Audit Trail</span>
-        </button>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('audit')}
+            className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs transition-all cursor-pointer shrink-0 whitespace-nowrap ${activeTab === 'audit'
+              ? 'app-active-tab bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-50 font-bold shadow-xs'
+              : 'text-zinc-600 dark:text-zinc-300 font-medium hover:text-zinc-900 dark:hover:text-zinc-100'
+              }`}
+          >
+            <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'audit' ? '' : 'text-indigo-600 dark:text-indigo-400'}`} />
+            <span>Audit Trail</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -2187,7 +2208,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
       )}
 
       {/* ── TAB 4: Workspace Audit Trail ── */}
-      {activeTab === 'audit' && (
+      {activeTab === 'audit' && isAdmin && (
         <div className="space-y-3.5 animate-in fade-in duration-150">
 
           <div className="app-surface-card bg-white dark:bg-zinc-900 rounded-2xl p-4 border border-zinc-200/80 dark:border-zinc-800 shadow-xs space-y-3">
@@ -2406,7 +2427,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
       )}
 
       {/* ── TAB 4: Email Delivery Configuration ── */}
-      {activeTab === 'email' && isAdmin && (
+      {activeTab === 'email' && canManageSettings && (
         <fieldset disabled={isWriteDisabled} className="app-readonly-fieldset space-y-3 animate-in fade-in duration-150 border-0 p-0 m-0 min-w-0">
 
           {/* Unconfigured Alert Banner */}
@@ -2868,7 +2889,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
       )}
 
       {/* ── TAB 4B: WhatsApp Dispatch Configuration ── */}
-      {activeTab === 'whatsapp' && isAdmin && (
+      {activeTab === 'whatsapp' && canManageSettings && (
         <fieldset disabled={isWriteDisabled} className="app-readonly-fieldset space-y-3 animate-in fade-in duration-150 border-0 p-0 m-0 min-w-0">
 
           {/* Main Activation Card */}

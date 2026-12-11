@@ -1925,6 +1925,39 @@ export async function deleteSnapshotFromCloud(snapshotId: string, companyId?: st
 }
 
 /**
+ * Directly upserts one or more employee contribution records to Supabase (0ms debounce)
+ */
+export async function saveContributionsBatchToCloud(
+  contributions: EmployeeContribution[],
+  companyId: string
+): Promise<{ success: boolean; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { success: false, error: 'Cloud server not connected.' };
+  if (!contributions || contributions.length === 0) return { success: true };
+
+  try {
+    const contribRows = contributions.map(c => ({
+      id: c.id,
+      company_id: companyId,
+      employee_id: c.employeeId,
+      period_key: c.periodKey,
+      scheme_name: c.schemeName || 'Staff Welfare Fund',
+      amount: Number(c.amount) || 0,
+      is_percentage: Boolean(c.isPercentage),
+      rate: Number(c.rate) || 0,
+      notes: c.notes || '',
+      updated_at: new Date().toISOString(),
+    }));
+    const { error } = await client.from('employee_contributions').upsert(contribRows);
+    if (error) throw error;
+    return { success: true };
+  } catch (err: any) {
+    console.error('Failed to save contributions batch to cloud:', err);
+    return { success: false, error: err?.message || 'Failed to save contributions' };
+  }
+}
+
+/**
  * Deletes an employee contribution record from the cloud database
  */
 export async function deleteContributionFromCloud(contribId: string, companyId?: string): Promise<{
@@ -1965,6 +1998,39 @@ export async function deletePayoutFromCloud(payoutId: string, companyId?: string
   } catch (err: any) {
     console.error('Failed to delete payout from cloud:', err);
     return { success: false, error: err?.message || 'Failed to delete payout' };
+  }
+}
+
+/**
+ * Directly upserts a single employee absence record to Supabase (0ms debounce)
+ */
+export async function saveSingleAbsenceToCloud(
+  absence: EmployeeAbsenceRecord,
+  companyId: string
+): Promise<{ success: boolean; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { success: false, error: 'Cloud server not connected.' };
+
+  try {
+    const absRow = {
+      id: absence.id,
+      company_id: companyId,
+      employee_id: absence.employeeId,
+      period_key: absence.periodKey,
+      days_absent: Number(absence.daysAbsent) || 0,
+      absence_type: absence.absenceType || 'unauthorized_absence',
+      deduction_amount: Number(absence.deductionAmount) || 0,
+      custom_override: Boolean(absence.customOverride),
+      notes: absence.notes || '',
+      dates: absence.dates || [],
+      updated_at: new Date().toISOString(),
+    };
+    const { error } = await client.from('employee_absences').upsert([absRow]);
+    if (error) throw error;
+    return { success: true };
+  } catch (err: any) {
+    console.error('Failed to save employee absence to cloud:', err);
+    return { success: false, error: err?.message || 'Failed to save absence' };
   }
 }
 

@@ -174,29 +174,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   isReadOnly = false,
 }) => {
   const isAdmin = currentUser ? currentUser.role === 'Admin' : true;
+  const canManageSettings = !currentUser || currentUser.role === 'Admin' || currentUser.role === 'Payroll Officer';
   const isAuditor = currentUser?.role === 'Auditor';
   const isWriteDisabled = isAuditor || isReadOnly;
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
-    if ((initialTab === 'audit_team' || initialTab === 'reset' || initialTab === 'email' || initialTab === 'whatsapp') && !isAdmin) return 'branding';
+    if ((initialTab === 'audit_team' || initialTab === 'reset') && !isAdmin) return 'branding';
+    if ((initialTab === 'email' || initialTab === 'whatsapp') && !canManageSettings) return 'branding';
     return initialTab;
   });
 
   // Sync initialTab when navigated to directly from external links or modals (e.g. Email Settings)
   useEffect(() => {
     if (initialTab) {
-      if ((initialTab === 'audit_team' || initialTab === 'reset' || initialTab === 'email') && !isAdmin) {
+      if ((initialTab === 'audit_team' || initialTab === 'reset') && !isAdmin) {
+        setActiveTab('branding');
+      } else if ((initialTab === 'email' || initialTab === 'whatsapp') && !canManageSettings) {
         setActiveTab('branding');
       } else {
         setActiveTab(initialTab);
       }
     }
-  }, [initialTab, isAdmin]);
+  }, [initialTab, isAdmin, canManageSettings]);
 
   useEffect(() => {
-    if (!isAdmin && (activeTab === 'audit_team' || activeTab === 'reset' || activeTab === 'email')) {
+    if (!isAdmin && (activeTab === 'audit_team' || activeTab === 'reset')) {
+      setActiveTab('branding');
+    } else if (!canManageSettings && (activeTab === 'email' || activeTab === 'whatsapp')) {
       setActiveTab('branding');
     }
-  }, [isAdmin, activeTab]);
+  }, [isAdmin, canManageSettings, activeTab]);
 
   // --- BRANDING STATE ---
   const [companyForm, setCompanyForm] = useState<CompanyProfile>(company);
@@ -1054,7 +1060,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </>
             )}
 
-            {activeTab === 'email' && isAdmin && (
+            {activeTab === 'email' && canManageSettings && (
               <>
                 {emailSaved && (
                   <span className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium animate-in fade-in duration-200">
@@ -1083,7 +1089,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </>
             )}
 
-            {activeTab === 'whatsapp' && isAdmin && (
+            {activeTab === 'whatsapp' && canManageSettings && (
               <>
                 {whatsappSaved && (
                   <span className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium animate-in fade-in duration-200">
@@ -1155,7 +1161,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <span>Excel Sync</span>
           </button>
 
-          {isAdmin && (
+          {canManageSettings && (
             <button
               onClick={() => handleTabChange('email')}
               className={`flex items-center gap-2 px-3 py-1.5 rounded-md font-medium transition shrink-0 cursor-pointer focus:outline-none ${activeTab === 'email'
@@ -1171,7 +1177,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           )}
 
-          {isAdmin && (
+          {canManageSettings && (
             <button
               onClick={() => handleTabChange('whatsapp')}
               className={`flex items-center gap-2 px-3 py-1.5 rounded-md font-medium transition shrink-0 cursor-pointer focus:outline-none ${activeTab === 'whatsapp'
@@ -2659,7 +2665,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )}
 
       {/* ================= TAB: EMAIL DELIVERY & AUTOMATION ================= */}
-      {activeTab === 'email' && isAdmin && (
+      {activeTab === 'email' && canManageSettings && (
         <fieldset disabled={isWriteDisabled} className="app-readonly-fieldset space-y-6 max-w-4xl border-0 p-0 m-0 min-w-0">
 
           {/* Header & Save Action Bar */}
@@ -3080,7 +3086,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )}
 
       {/* ================= TAB: WHATSAPP DISPATCH SETTINGS ================= */}
-      {activeTab === 'whatsapp' && isAdmin && (
+      {activeTab === 'whatsapp' && canManageSettings && (
         <fieldset disabled={isWriteDisabled} className="app-readonly-fieldset space-y-6 max-w-4xl select-none border-0 p-0 m-0 min-w-0">
 
           {/* Header banner */}

@@ -539,6 +539,7 @@ export const App: React.FC = () => {
   const effectiveMember = authenticatedMember;
 
   const isAdmin = !effectiveMember || effectiveMember.role === 'Admin';
+  const canAccessSettings = isAdmin || effectiveMember?.role === 'Payroll Officer';
 
   const currentPeriodKey = `${state.selectedYear}-${state.selectedMonth}`;
   const monthAbsencesCount = useMemo(() => {
@@ -615,8 +616,8 @@ export const App: React.FC = () => {
       return;
     }
     if (targetView === 'profile' && isLocalUser) return;
-    if ((targetView === 'settings' || targetView === 'variables' || targetView === 'excel') && !isAdmin) {
-      alert('Access Restricted: Only Administrators can access System Settings.');
+    if ((targetView === 'settings' || targetView === 'variables' || targetView === 'excel') && !canAccessSettings) {
+      alert('Access Restricted: Only Administrators and Payroll Officers can access System Settings.');
       return;
     }
 
@@ -1019,6 +1020,7 @@ export const App: React.FC = () => {
           onUpdateEmployeeEmail={(id, email) => updateEmployee(id, { email })}
           onUpdateEmployeePhone={(id, phone) => updateEmployee(id, { phone })}
           isAdmin={isAdmin}
+          canAccessSettings={canAccessSettings}
           isCloudOffline={isCloudOffline}
           isPhoneFramePreview={isSimulatorMode && !isMobileViewport}
           onTogglePhoneFrame={toggleSimulatorMode}
@@ -1136,6 +1138,7 @@ export const App: React.FC = () => {
             companyLogoUrl={state.company.logoUrl}
             onLockOrSwitchCompany={handleExplicitLockOrSwitch}
             isAdmin={isAdmin}
+            canAccessSettings={canAccessSettings}
           />
         )}
 
@@ -1348,7 +1351,7 @@ export const App: React.FC = () => {
                 )}
 
                 {(state.activeView === 'settings' || state.activeView === 'variables' || state.activeView === 'excel') && (
-                  isAdmin ? (
+                  canAccessSettings ? (
                     <SettingsView
                       initialTab={
                         state.activeView === 'variables' ? 'tax' :
@@ -1398,7 +1401,7 @@ export const App: React.FC = () => {
                       <ShieldAlert className="w-10 h-10 text-rose-500 mx-auto" />
                       <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Access Restricted</h3>
                       <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                        Only company administrators have permission to access System Settings and Email Delivery configuration.
+                        Only company administrators and payroll officers have permission to access System Settings.
                       </p>
                       <button
                         onClick={() => handleRequestNavigate('dashboard')}

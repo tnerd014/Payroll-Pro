@@ -68,6 +68,8 @@ import {
   deletePayoutFromCloud,
   deleteAbsenceFromCloud,
   deleteContributionFromCloud,
+  saveContributionsBatchToCloud,
+  saveSingleAbsenceToCloud,
   saveContributionSchemesToCloud
 } from '../services/supabaseClient';
 import { saveCompanyDataToDb, getCompanyDataFromDb, migrateFromLocalStorageIfNeeded } from './payrollDb';
@@ -909,6 +911,53 @@ export function usePayrollStore() {
   // Tracks locally updated employee records to prevent realtime echo overwrite before cloud persists
   const pendingLocalEmployeesRef = useRef<Map<string, { employee: Employee; timestamp: number }>>(new Map());
   const pendingLocalPayoutsRef = useRef<Map<string, { payout: ContributionPayout; timestamp: number }>>(new Map());
+  const pendingLocalContributionsRef = useRef<Map<string, { contribution: EmployeeContribution; companyId: string; timestamp: number }>>(new Map());
+  const pendingDeletedContributionIdsRef = useRef<Map<string, number>>(new Map());
+  const pendingLocalAbsencesRef = useRef<Map<string, { absence: EmployeeAbsenceRecord; companyId: string; timestamp: number }>>(new Map());
+  const pendingDeletedAbsenceIdsRef = useRef<Map<string, number>>(new Map());
+
+  const mergeContributionsWithCloud = (cloudContributions: EmployeeContribution[], companyId: string | null) => {
+    const now = Date.now();
+    // Prune expired pending deletes
+    for (const [id, ts] of pendingDeletedContributionIdsRef.current) {
+      if (now - ts >= 30000) pendingDeletedContributionIdsRef.current.delete(id);
+    }
+    const mergedMap = new Map<string, EmployeeContribution>();
+    for (const c of cloudContributions) {
+      if (!pendingDeletedContributionIdsRef.current.has(c.id)) {
+        mergedMap.set(c.id, c);
+      }
+    }
+    for (const [id, entry] of pendingLocalContributionsRef.current) {
+      if (now - entry.timestamp >= 60000) {
+        pendingLocalContributionsRef.current.delete(id);
+      } else if (!companyId || entry.companyId === companyId) {
+        mergedMap.set(id, entry.contribution);
+      }
+    }
+    return Array.from(mergedMap.values());
+  };
+
+  const mergeAbsencesWithCloud = (cloudAbsences: EmployeeAbsenceRecord[], companyId: string | null) => {
+    const now = Date.now();
+    for (const [id, ts] of pendingDeletedAbsenceIdsRef.current) {
+      if (now - ts >= 30000) pendingDeletedAbsenceIdsRef.current.delete(id);
+    }
+    const mergedMap = new Map<string, EmployeeAbsenceRecord>();
+    for (const a of cloudAbsences) {
+      if (!pendingDeletedAbsenceIdsRef.current.has(a.id)) {
+        mergedMap.set(a.id, a);
+      }
+    }
+    for (const [id, entry] of pendingLocalAbsencesRef.current) {
+      if (now - entry.timestamp >= 60000) {
+        pendingLocalAbsencesRef.current.delete(id);
+      } else if (!companyId || entry.companyId === companyId) {
+        mergedMap.set(id, entry.absence);
+      }
+    }
+    return Array.from(mergedMap.values());
+  };
 
   const mergePayoutsWithCloud = (localPayouts: ContributionPayout[], cloudPayouts: ContributionPayout[]) => {
     const now = Date.now();
@@ -1124,10 +1173,10 @@ export function usePayrollStore() {
           ...(res.emailedPayslips ? { emailedPayslips: res.emailedPayslips } : {}),
           ...(res.whatsappedPayslips ? { whatsappedPayslips: res.whatsappedPayslips } : {}),
           ...(res.whatsappSettings ? { whatsappSettings: res.whatsappSettings } : {}),
-          ...(res.contributions ? { employeeContributions: res.contributions } : {}),
+          ...(res.contributions ? { employeeContributions: mergeContributionsWithCloud(res.contributions, activeCompanyId) } : {}),
           ...(res.payouts ? { contributionPayouts: mergePayoutsWithCloud(prev.contributionPayouts || [], res.payouts) } : {}),
           ...(res.contributionSchemes && res.contributionSchemes.length > 0 ? { contributionSchemes: res.contributionSchemes } : {}),
-          ...(res.absences ? { employeeAbsences: res.absences } : {}),
+          ...(res.absences ? { employeeAbsences: mergeAbsencesWithCloud(res.absences, activeCompanyId) } : {}),
         };
         if (dirtyIds.size === 0 && pendingLocalEmployeesRef.current.size === 0) {
           lastSyncedSignatureRef.current = getSyncableSignature(nextState, activeCompanyId);
@@ -1398,10 +1447,10 @@ export function usePayrollStore() {
               ...(res.emailedPayslips ? { emailedPayslips: res.emailedPayslips } : {}),
               ...(res.whatsappedPayslips ? { whatsappedPayslips: res.whatsappedPayslips } : {}),
               // Staff welfare contributions, payouts, and absences
-              ...(res.contributions ? { employeeContributions: res.contributions } : {}),
+              ...(res.contributions ? { employeeContributions: mergeContributionsWithCloud(res.contributions, activeCompanyId) } : {}),
               ...(res.payouts ? { contributionPayouts: mergePayoutsWithCloud(prev.contributionPayouts || [], res.payouts) } : {}),
               ...(res.contributionSchemes && res.contributionSchemes.length > 0 ? { contributionSchemes: res.contributionSchemes } : {}),
-              ...(res.absences ? { employeeAbsences: res.absences } : {}),
+              ...(res.absences ? { employeeAbsences: mergeAbsencesWithCloud(res.absences, activeCompanyId) } : {}),
             };
             if (dirtyIds.size === 0 && pendingLocalEmployeesRef.current.size === 0) {
               lastSyncedSignatureRef.current = getSyncableSignature(nextState, activeCompanyId);
@@ -1835,10 +1884,10 @@ export function usePayrollStore() {
               whatsappSettings: res.whatsappSettings || prev.whatsappSettings || DEFAULT_WHATSAPP_SETTINGS,
               emailedPayslips: res.emailedPayslips || prev.emailedPayslips || {},
               whatsappedPayslips: res.whatsappedPayslips || prev.whatsappedPayslips || {},
-              employeeContributions: res.contributions || prev.employeeContributions || [],
-              contributionPayouts: res.payouts || prev.contributionPayouts || [],
+              employeeContributions: res.contributions ? mergeContributionsWithCloud(res.contributions, companyId) : (prev.employeeContributions || []),
+              contributionPayouts: res.payouts ? mergePayoutsWithCloud(prev.contributionPayouts || [], res.payouts) : (prev.contributionPayouts || []),
               contributionSchemes: (res.contributionSchemes && res.contributionSchemes.length > 0) ? res.contributionSchemes : prev.contributionSchemes,
-              employeeAbsences: res.absences || prev.employeeAbsences || [],
+              employeeAbsences: res.absences ? mergeAbsencesWithCloud(res.absences, companyId) : (prev.employeeAbsences || []),
             };
             if (currentDirtyIds.size === 0 && pendingLocalEmployeesRef.current.size === 0) {
               lastSyncedSignatureRef.current = getSyncableSignature(nextState, companyId);
@@ -3305,24 +3354,52 @@ export function usePayrollStore() {
 
   const saveBatchContributions = (newContributions: EmployeeContribution[]) => {
     if (!guardCloudMutation('save staff contributions')) return;
+    lastLocalUploadTimeRef.current = Date.now();
+    const nowIso = new Date().toISOString();
+    const compId = activeCompanyId;
+
+    // Resolve final IDs and merged items up front so both local state and immediate cloud upsert use identical records
+    const existingList = state.employeeContributions || [];
+    const resolvedItems: EmployeeContribution[] = newContributions.map((item, idx) => {
+      const match = existingList.find(
+        c => c.employeeId === item.employeeId &&
+             c.periodKey === item.periodKey &&
+             c.schemeName === item.schemeName
+      );
+      if (match) {
+        return { ...match, ...item, id: match.id, updatedAt: nowIso };
+      }
+      return {
+        ...item,
+        id: item.id || `contrib_${Date.now()}_${idx}_${Math.random().toString(36).substr(2, 6)}`,
+        createdAt: item.createdAt || nowIso,
+        updatedAt: nowIso,
+      };
+    });
+
+    if (compId) {
+      const ts = Date.now();
+      resolvedItems.forEach(item => {
+        pendingDeletedContributionIdsRef.current.delete(item.id);
+        pendingLocalContributionsRef.current.set(item.id, { contribution: item, companyId: compId, timestamp: ts });
+      });
+    }
+
     setState(prev => {
       const existing = prev.employeeContributions || [];
       const updated = [...existing];
 
-      newContributions.forEach(item => {
+      resolvedItems.forEach(item => {
         const idx = updated.findIndex(
-          c => c.employeeId === item.employeeId && 
-               c.periodKey === item.periodKey && 
-               c.schemeName === item.schemeName
+          c => c.id === item.id ||
+               (c.employeeId === item.employeeId &&
+                c.periodKey === item.periodKey &&
+                c.schemeName === item.schemeName)
         );
         if (idx >= 0) {
-          updated[idx] = { ...updated[idx], ...item, updatedAt: new Date().toISOString() };
+          updated[idx] = { ...updated[idx], ...item, updatedAt: nowIso };
         } else {
-          updated.push({
-            ...item,
-            id: item.id || `contrib_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-            createdAt: item.createdAt || new Date().toISOString()
-          });
+          updated.push(item);
         }
       });
 
@@ -3330,14 +3407,28 @@ export function usePayrollStore() {
         ...prev,
         employeeContributions: updated
       };
-      if (activeCompanyId) {
+      if (compId) {
         try {
-          localStorage.setItem(COMPANY_DATA_PREFIX + activeCompanyId, JSON.stringify(nextState));
+          localStorage.setItem(COMPANY_DATA_PREFIX + compId, JSON.stringify(nextState));
         } catch {}
-        saveCompanyDataToDb(activeCompanyId, nextState).catch(() => {});
+        saveCompanyDataToDb(compId, nextState).catch(() => {});
       }
       return nextState;
     });
+
+    // Push directly to Supabase (0ms debounce) so realtime echoes and reloads see the saved records immediately
+    if (compId && resolvedItems.length > 0 && getSavedCloudConfig().isEnabled) {
+      saveContributionsBatchToCloud(resolvedItems, compId).then(res => {
+        lastLocalUploadTimeRef.current = Date.now();
+        if (res.success) {
+          resolvedItems.forEach(item => pendingLocalContributionsRef.current.delete(item.id));
+        } else {
+          console.warn('Direct contribution batch upload failed, auto-sync will retry:', res.error);
+        }
+      }).catch(err => {
+        console.warn('Direct contribution batch upload error, auto-sync will retry:', err);
+      });
+    }
 
     if (newContributions.length > 0) {
       const periodKey = newContributions[0]?.periodKey || '';
@@ -3354,17 +3445,32 @@ export function usePayrollStore() {
 
   const deleteContribution = (id: string) => {
     if (!guardCloudMutation('delete staff contribution')) return;
+    lastLocalUploadTimeRef.current = Date.now();
+    pendingLocalContributionsRef.current.delete(id);
+    pendingDeletedContributionIdsRef.current.set(id, Date.now());
     const existing = (state.employeeContributions || []).find(c => c.id === id);
     const emp = existing ? (state.employees || []).find(e => e.id === existing.employeeId) : null;
     const empName = emp ? `${emp.firstName} ${emp.lastName}` : (existing?.employeeId || 'Staff');
 
-    setState(prev => ({
-      ...prev,
-      employeeContributions: (prev.employeeContributions || []).filter(c => c.id !== id)
-    }));
+    setState(prev => {
+      const nextState: AppState = {
+        ...prev,
+        employeeContributions: (prev.employeeContributions || []).filter(c => c.id !== id)
+      };
+      if (activeCompanyId) {
+        try {
+          localStorage.setItem(COMPANY_DATA_PREFIX + activeCompanyId, JSON.stringify(nextState));
+        } catch {}
+        saveCompanyDataToDb(activeCompanyId, nextState).catch(() => {});
+      }
+      return nextState;
+    });
 
     if (activeCompanyId) {
-      deleteContributionFromCloud(id, activeCompanyId).catch(err => {
+      deleteContributionFromCloud(id, activeCompanyId).then(() => {
+        lastLocalUploadTimeRef.current = Date.now();
+        pendingDeletedContributionIdsRef.current.delete(id);
+      }).catch(err => {
         console.warn('Failed to delete contribution from cloud:', err);
       });
     }
@@ -3384,14 +3490,33 @@ export function usePayrollStore() {
     const toDelete = (state.employeeContributions || []).filter(c => c.periodKey === periodKey);
     if (toDelete.length === 0) return;
 
-    setState(prev => ({
-      ...prev,
-      employeeContributions: (prev.employeeContributions || []).filter(c => c.periodKey !== periodKey)
-    }));
+    lastLocalUploadTimeRef.current = Date.now();
+    const deleteTs = Date.now();
+    toDelete.forEach(c => {
+      pendingLocalContributionsRef.current.delete(c.id);
+      pendingDeletedContributionIdsRef.current.set(c.id, deleteTs);
+    });
+
+    setState(prev => {
+      const nextState: AppState = {
+        ...prev,
+        employeeContributions: (prev.employeeContributions || []).filter(c => c.periodKey !== periodKey)
+      };
+      if (activeCompanyId) {
+        try {
+          localStorage.setItem(COMPANY_DATA_PREFIX + activeCompanyId, JSON.stringify(nextState));
+        } catch {}
+        saveCompanyDataToDb(activeCompanyId, nextState).catch(() => {});
+      }
+      return nextState;
+    });
 
     if (activeCompanyId) {
       toDelete.forEach(c => {
-        deleteContributionFromCloud(c.id, activeCompanyId).catch(err => {
+        deleteContributionFromCloud(c.id, activeCompanyId).then(() => {
+          lastLocalUploadTimeRef.current = Date.now();
+          pendingDeletedContributionIdsRef.current.delete(c.id);
+        }).catch(err => {
           console.warn('Failed to delete contribution from cloud:', err);
         });
       });
@@ -3607,29 +3732,43 @@ export function usePayrollStore() {
 
   const saveEmployeeAbsence = (absenceData: Omit<EmployeeAbsenceRecord, 'id' | 'createdAt'> & { id?: string }) => {
     if (!guardCloudMutation('log employee absence')) return;
+    lastLocalUploadTimeRef.current = Date.now();
+    const compId = activeCompanyId;
+    const nowIso = new Date().toISOString();
     const emp = (state.employees || []).find(e => e.id === absenceData.employeeId);
     const empName = emp ? `${emp.firstName} ${emp.lastName}` : (absenceData.employeeId || 'Staff');
+
+    const existingList = state.employeeAbsences || [];
+    const existingMatch = existingList.find(
+      a => (absenceData.id && a.id === absenceData.id) ||
+           (a.employeeId === absenceData.employeeId && a.periodKey === absenceData.periodKey)
+    );
+
+    const record: EmployeeAbsenceRecord = {
+      id: absenceData.id || existingMatch?.id || `abs_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+      employeeId: absenceData.employeeId,
+      periodKey: absenceData.periodKey,
+      daysAbsent: Number(absenceData.daysAbsent) || 0,
+      absenceType: absenceData.absenceType || 'unauthorized_absence',
+      deductionAmount: Number(absenceData.deductionAmount) || 0,
+      customOverride: Boolean(absenceData.customOverride),
+      notes: absenceData.notes || '',
+      dates: absenceData.dates || [],
+      createdAt: existingMatch?.createdAt || nowIso,
+      updatedAt: nowIso
+    };
+
+    if (compId) {
+      pendingDeletedAbsenceIdsRef.current.delete(record.id);
+      pendingLocalAbsencesRef.current.set(record.id, { absence: record, companyId: compId, timestamp: Date.now() });
+    }
 
     setState(prev => {
       const existing = prev.employeeAbsences || [];
       const idx = existing.findIndex(
-        a => (absenceData.id && a.id === absenceData.id) ||
-             (a.employeeId === absenceData.employeeId && a.periodKey === absenceData.periodKey)
+        a => a.id === record.id ||
+             (a.employeeId === record.employeeId && a.periodKey === record.periodKey)
       );
-
-      const record: EmployeeAbsenceRecord = {
-        id: absenceData.id || `abs_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-        employeeId: absenceData.employeeId,
-        periodKey: absenceData.periodKey,
-        daysAbsent: Number(absenceData.daysAbsent) || 0,
-        absenceType: absenceData.absenceType || 'unauthorized_absence',
-        deductionAmount: Number(absenceData.deductionAmount) || 0,
-        customOverride: Boolean(absenceData.customOverride),
-        notes: absenceData.notes || '',
-        dates: absenceData.dates || [],
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
-      };
 
       let updated: EmployeeAbsenceRecord[];
       if (idx >= 0) {
@@ -3639,11 +3778,32 @@ export function usePayrollStore() {
         updated = [...existing, record];
       }
 
-      return {
+      const nextState: AppState = {
         ...prev,
         employeeAbsences: updated
       };
+      if (compId) {
+        try {
+          localStorage.setItem(COMPANY_DATA_PREFIX + compId, JSON.stringify(nextState));
+        } catch {}
+        saveCompanyDataToDb(compId, nextState).catch(() => {});
+      }
+      return nextState;
     });
+
+    // Push directly to Supabase (0ms debounce) so realtime echoes and reloads see the saved absence immediately
+    if (compId && getSavedCloudConfig().isEnabled) {
+      saveSingleAbsenceToCloud(record, compId).then(res => {
+        lastLocalUploadTimeRef.current = Date.now();
+        if (res.success) {
+          pendingLocalAbsencesRef.current.delete(record.id);
+        } else {
+          console.warn('Direct absence upload failed, auto-sync will retry:', res.error);
+        }
+      }).catch(err => {
+        console.warn('Direct absence upload error, auto-sync will retry:', err);
+      });
+    }
 
     logAuditEvent(
       activeCompanyId || '',
@@ -3655,17 +3815,32 @@ export function usePayrollStore() {
 
   const deleteEmployeeAbsence = (id: string) => {
     if (!guardCloudMutation('delete employee absence')) return;
+    lastLocalUploadTimeRef.current = Date.now();
+    pendingLocalAbsencesRef.current.delete(id);
+    pendingDeletedAbsenceIdsRef.current.set(id, Date.now());
     const existing = (state.employeeAbsences || []).find(a => a.id === id);
     const emp = existing ? (state.employees || []).find(e => e.id === existing.employeeId) : null;
     const empName = emp ? `${emp.firstName} ${emp.lastName}` : (existing?.employeeId || 'Staff');
 
-    setState(prev => ({
-      ...prev,
-      employeeAbsences: (prev.employeeAbsences || []).filter(a => a.id !== id)
-    }));
+    setState(prev => {
+      const nextState: AppState = {
+        ...prev,
+        employeeAbsences: (prev.employeeAbsences || []).filter(a => a.id !== id)
+      };
+      if (activeCompanyId) {
+        try {
+          localStorage.setItem(COMPANY_DATA_PREFIX + activeCompanyId, JSON.stringify(nextState));
+        } catch {}
+        saveCompanyDataToDb(activeCompanyId, nextState).catch(() => {});
+      }
+      return nextState;
+    });
 
     if (activeCompanyId) {
-      deleteAbsenceFromCloud(id, activeCompanyId).catch(err => {
+      deleteAbsenceFromCloud(id, activeCompanyId).then(() => {
+        lastLocalUploadTimeRef.current = Date.now();
+        pendingDeletedAbsenceIdsRef.current.delete(id);
+      }).catch(err => {
         console.warn('Failed to delete absence from cloud:', err);
       });
     }

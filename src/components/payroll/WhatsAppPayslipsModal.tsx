@@ -159,7 +159,7 @@ export const WhatsAppPayslipsModal: React.FC<WhatsAppPayslipsModalProps> = ({
   }, [selectedMonthKeys, effectiveYear, monthLabel]);
 
   const periodKey = `${effectiveYear}-${(selectedMonthKeys[0] || selectedMonth || '').toLowerCase()}`;
-  const isActualAdmin = Boolean(isAdmin && (!currentUser || currentUser.role === 'Admin'));
+  const isActualAdmin = Boolean((isAdmin && (!currentUser || currentUser.role === 'Admin')) || currentUser?.role === 'Payroll Officer');
   const canDispatch = isLocked || Boolean(initialContext);
 
   // Message template state

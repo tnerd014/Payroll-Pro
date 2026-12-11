@@ -26,6 +26,7 @@ interface SidebarNavProps {
   companyLogoUrl?: string;
   onLockOrSwitchCompany?: () => void;
   isAdmin?: boolean;
+  canAccessSettings?: boolean;
 }
 
 export const SidebarNav: React.FC<SidebarNavProps> = ({
@@ -39,7 +40,9 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
   companyLogoUrl,
   onLockOrSwitchCompany,
   isAdmin = true,
+  canAccessSettings,
 }) => {
+  const showSettings = canAccessSettings ?? isAdmin;
   const navItems = [
     { id: 'dashboard' as AppView, label: 'Dashboard', icon: LayoutDashboard },
     { id: 'employees' as AppView, label: 'Staff Directory', icon: Users, badge: staffCount },
@@ -48,7 +51,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
     { id: 'contributions' as AppView, label: 'Contributions', icon: PiggyBank },
     { id: 'payroll' as AppView, label: 'Payroll Run', icon: Calculator, isLockedIndicator: isLocked },
     { id: 'analytics' as AppView, label: 'Account Reports', icon: BarChart3 },
-    ...(isAdmin ? [{ id: 'settings' as AppView, label: 'Settings', icon: Settings }] : []),
+    ...(showSettings ? [{ id: 'settings' as AppView, label: 'Settings', icon: Settings }] : []),
   ];
 
   return (

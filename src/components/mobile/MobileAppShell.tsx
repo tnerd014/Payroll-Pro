@@ -134,6 +134,7 @@ interface MobileAppShellProps {
     onUpdateEmployeeEmail?: (id: string, email: string) => void;
     onUpdateEmployeePhone?: (id: string, phone: string) => void;
     isAdmin?: boolean;
+    canAccessSettings?: boolean;
     isCloudOffline?: boolean;
 
     // Simulator Toggle
@@ -219,6 +220,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
     onUpdateEmployeeEmail,
     onUpdateEmployeePhone,
     isAdmin = true,
+    canAccessSettings,
     isCloudOffline = false,
     isPhoneFramePreview,
     onTogglePhoneFrame,
@@ -594,12 +596,12 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
                         isReadOnly={isCloudOffline}
                     />
                 ) : (activeView === 'settings' || activeView === 'variables' || activeView === 'excel') ? (
-                    (activeView === 'settings' && !isAdmin) ? (
+                    (activeView === 'settings' && !(canAccessSettings ?? (isAdmin || currentUser?.role === 'Payroll Officer'))) ? (
                         <div className="p-6 text-center bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 space-y-3 my-6">
                             <ShieldAlert className="w-10 h-10 text-rose-500 mx-auto" />
                             <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Access Restricted</h3>
                             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                                Only company administrators have permission to access Settings and Email Delivery configuration.
+                                Only company administrators and payroll officers have permission to access Settings.
                             </p>
                             <button
                                 onClick={() => handleNavigate('dashboard')}
